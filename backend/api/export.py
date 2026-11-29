@@ -54,13 +54,12 @@ COMMON_COLUMNS = [
     "teacher_published", "teacher_reviewed_at",
 ]
 
-CHAT_SELECT = (
-    "id, user_id, module_id, step_id, role, bot_name, content, routing, attempt_id, created_at, "
-    "module_steps(step_order, step_title)"
-)
+# 用 *：還沒跑 031 時沒有 attachment 欄位，照樣讀得到
+CHAT_SELECT = "*, module_steps(step_order, step_title)"
 CHAT_COLUMNS = [
     "module_title", "step_order", "step_title", "sent_at", "role", "bot_name", "routed_by", "routing_reason",
     "is_tutor", "answer_mode", "times_asked", "sources", "evaluation_attempt_number", "message_chars",
+    "attachment_name", "attachment_chars",
 ]
 FORM_SELECT = (
     "id, user_id, module_id, step_id, form_version, timing, skipped, ai_total_score, responses, submitted_at, "
@@ -156,6 +155,7 @@ def _row(attempt: dict, modules: dict[str, str]) -> dict:
 def _chat_row(msg: dict, modules: dict[str, str], attempt_numbers: dict[str, int]) -> dict:
     step = _first(msg.get("module_steps"))
     routing = msg.get("routing") if isinstance(msg.get("routing"), dict) else {}
+    attachment = msg.get("attachment") if isinstance(msg.get("attachment"), dict) else {}
     return {
         "module_title": modules.get(msg.get("module_id"), ""),
         "step_order": step.get("step_order"),
@@ -172,6 +172,9 @@ def _chat_row(msg: dict, modules: dict[str, str], attempt_numbers: dict[str, int
         "sources": ";".join(str(x) for x in routing.get("sources") or []),
         "evaluation_attempt_number": attempt_numbers.get(msg.get("attempt_id"), "") if msg.get("attempt_id") else "",
         "message_chars": len(msg.get("content") or ""),
+        # 學生附檔（#112）：檔名與取出的文字字數；檔案內容不匯出
+        "attachment_name": attachment.get("name") or "",
+        "attachment_chars": attachment.get("chars") if attachment.get("name") else "",
     }
 
 

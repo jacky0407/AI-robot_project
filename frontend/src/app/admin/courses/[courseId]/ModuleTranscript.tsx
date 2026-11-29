@@ -15,6 +15,7 @@ type Message = {
   step_id: string | null;
   stage: string;
   created_at: string | null;
+  attachment?: { name: string; chars?: number } | null;
 };
 
 export default function ModuleTranscript({ moduleId, userId }: { moduleId: string; userId: string }) {
@@ -60,6 +61,7 @@ export default function ModuleTranscript({ moduleId, userId }: { moduleId: strin
                   {m.role === "student" ? "學生" : m.bot_name ?? "機器人"}：
                 </b>
                 {m.content}
+                {m.attachment && <span style={{ color: "#94a3b8" }}>（📎 {m.attachment.name}）</span>}
               </p>
             </div>
           ))}

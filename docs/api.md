@@ -1385,6 +1385,32 @@ data: {"overall_coherent": false, "passed_checks": 2, "failed_checks": 1, "stren
 #### 教師端：`GET` / `PUT /api/modules/:module_id/chat-bots`
 整個模組共用的對話機器人，body 同下面的階段設定。不能放任何階段的評分機器人（`EVALUATOR_IN_LIST`），名稱不能和任何階段的評分機器人一樣（`DUPLICATE_NAME`）；還沒跑 030 時 `PUT` 回 `503 MIGRATION_REQUIRED`。
 
+### 學生附檔、機器人的參考檔（#112，migration 031）
+
+先做「不用保存原始檔」的部分：檔案只取出文字（`core/file_text.py`：pdf、docx、pptx、txt、md，20 MB、300 頁內），**原始檔不保存**，所以還不能下載（Storage 與下載見 #112）。
+
+#### 學生附檔：`POST /api/chat/sessions/:session_id/steps/:step_id/attachments`（SSE）
+multipart：`file`（必填）、`content`（選填，同一則的文字，最多 2000 字）。回應的事件與 `.../messages` 相同。
+
+- 取出文字 → 個資檢查 → 存成一則學生訊息，`attachment = {name, type, chars, text}`；沒打字時 `content` 是「（上傳檔案：檔名）」
+- 回答的機器人讀得到檔案內容（最多約 6,000 字）；送出評分時算進這個階段的對話（每份最多 8,000 字，整段對話上限 20,000 字）
+- 照樣扣一次每日次數；以下錯誤都**不存、不扣**：`400 UNSUPPORTED_FILE`／`FILE_TOO_LARGE`／`EMPTY_FILE`／`BROKEN_FILE`（取文字錯誤）、`400 EMPTY_TEXT`（讀不到文字，例如掃描檔）、`400 ATTACHMENT_TOO_LONG`（文字超過 30,000 字）、`400 PII_DETECTED`（檔案內容有個資）
+- 還沒跑 031：`503 MIGRATION_REQUIRED`（已扣的次數會退回）
+- 訊息回給前端時 `attachment` 只有 `name`、`type`、`chars`（不含檔案內容）；匯出多 `attachment_name`、`attachment_chars`
+
+#### 機器人的參考檔：`/api/teacher/tools/:tool_id/materials`
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| `GET` | `/api/teacher/tools/:tool_id/materials` | 清單（教師端） |
+| `POST` | `/api/teacher/tools/:tool_id/materials` | 貼上文字 `{title, content}` |
+| `POST` | `/api/teacher/tools/:tool_id/materials/upload` | 上傳檔案（multipart：`file`、`title`） |
+| `GET` | `/api/teacher/tools/:tool_id/materials/:material_id/chunks` | 看切段結果 |
+| `DELETE` | `/api/teacher/tools/:tool_id/materials/:material_id` | 刪除 |
+
+- 新增、刪除限機器人建立者或教授（`403 PERMISSION_DENIED`）；個資 `400 PII_DETECTED`；還沒跑 031 `503 MIGRATION_REQUIRED`
+- 用法：這支機器人在聊天室**回答**前用學生的訊息（或附檔開頭）搜尋自己的參考檔，相關的段落放進 prompt、`routing.sources` 標出引用；當**評分機器人**時用這個階段最近的對話搜尋，段落放進評分的 system prompt。沒有參考檔的機器人不會多花向量費用
+- 和課程教材（五之二）分開：課程教材給學習助教查；參考檔只給這支機器人
+
 ### `GET /api/chat/steps/:step_id`
 （單一關卡的舊畫面用）不是聊天室的關卡回 `{"data": {"chat": false}}`。聊天室回 `chat`、`bots[]`（`tool_id`, `name`, `when_to_use`；只列已發布的）、
 `evaluator`（`tool_id`, `name`）、`pass_mode`、`scoring`、`messages[]`（只有自己的）、`quota`。

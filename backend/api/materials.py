@@ -7,6 +7,16 @@
   GET    /api/courses/{course_id}/materials/{material_id}/chunks    看切段結果
   DELETE /api/courses/{course_id}/materials/{material_id}           刪除（切段一起刪）
 
+機器人的參考檔（#112，migration 031）— 看：教師端；新增、刪除：機器人建立者或教授（同 api/teacher.can_edit_tool）
+
+  GET    /api/teacher/tools/{tool_id}/materials                     參考檔清單
+  POST   /api/teacher/tools/{tool_id}/materials                     新增（貼上文字）
+  POST   /api/teacher/tools/{tool_id}/materials/upload              上傳檔案
+  GET    /api/teacher/tools/{tool_id}/materials/{material_id}/chunks
+  DELETE /api/teacher/tools/{tool_id}/materials/{material_id}
+
+  只有這支機器人回答與評分時會查（api/chat.py）；不會給學習助教，也不跨機器人。
+
 上傳的檔案只取出文字（core/file_text.py），原始檔不保存；取出的文字走同一個 add_material()。
 新增時先過個資檢查（core/privacy.py），有個資整份不存、請老師修改。
 """
@@ -29,8 +39,10 @@ from database.client import get_supabase
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/courses", tags=["materials"])
+tool_router = APIRouter(prefix="/api/teacher/tools", tags=["materials"])
 
 MATERIAL_FIELDS = "id, course_id, title, source_type, char_count, chunk_count, created_at"
+TOOL_MATERIAL_FIELDS = "id, tool_id, title, source_type, char_count, chunk_count, created_at"
 
 
 class CreateMaterialRequest(BaseModel):
@@ -43,9 +55,9 @@ def _error(status_code: int, code: str, message: str, **extra) -> HTTPException:
     return HTTPException(status_code=status_code, detail={"code": code, "message": message, **extra})
 
 
-def _migration_required() -> HTTPException:
+def _migration_required(migration: str = "021_course_materials.sql") -> HTTPException:
     return _error(status.HTTP_503_SERVICE_UNAVAILABLE, "MIGRATION_REQUIRED",
-                  "資料庫還沒更新：請在 Supabase SQL Editor 執行 supabase/migrations/021_course_materials.sql")
+                  f"資料庫還沒更新：請在 Supabase SQL Editor 執行 supabase/migrations/{migration}")
 
 
 def _course_or_404(db, course_id: str) -> dict:
@@ -97,32 +109,40 @@ async def upload_material(
     course_id = str(course_id)
     _course_or_404(db, course_id)
 
+    name, text, source_type = await _read_upload(file, title)
+    return await _save(db, course_id, name, text, user, source_type)
+
+
+async def _read_upload(file: UploadFile, title: str) -> tuple[str, str, str]:
+    """讀上傳的檔案並取出文字；回傳 (名稱, 文字, 格式)"""
     data = await file.read(MAX_FILE_BYTES + 1)
     filename = file.filename or ""
     try:
         text, source_type = await run_in_threadpool(extract_text, filename, data)
     except FileTextError as e:
         raise _error(status.HTTP_400_BAD_REQUEST, e.code, e.message)
-
     name = title.strip() or filename.rsplit(".", 1)[0].strip() or "未命名教材"
-    return await _save(db, course_id, name[:100], text, user, source_type)
+    return name[:100], text, source_type
 
 
-async def _save(db, course_id: str, title: str, text: str, user: CurrentUser, source_type: str) -> dict:
+async def _save(db, course_id: str | None, title: str, text: str, user: CurrentUser, source_type: str,
+                *, tool_id: str | None = None) -> dict:
     try:
         usage = UsageContext(db=db, user_id=user.id, course_id=course_id, access_mode="teacher")
-        with use_api_key(None), track_usage(usage):  # 教材向量一律用平台金鑰，費用算在這門課
+        with use_api_key(None), track_usage(usage):  # 教材向量一律用平台金鑰，費用算在這門課（參考檔不算課程）
             material = await add_material(
-                db, course_id=course_id, title=title, text=text, created_by=user.id, source_type=source_type
+                db, course_id=course_id, tool_id=tool_id, title=title, text=text, created_by=user.id,
+                source_type=source_type,
             )
     except MaterialError as e:
         raise _error(status.HTTP_400_BAD_REQUEST, e.code, e.message, **e.detail)
     except Exception as e:  # noqa: BLE001
-        if migration_missing(e):
-            raise _migration_required()
+        if migration_missing(e) or (tool_id and "tool_id" in str(e)) or getattr(e, "code", None) == "23502":
+            raise _migration_required("031_tool_files_chat_attachments.sql" if tool_id else "021_course_materials.sql")
         logger.error(f"新增教材失敗：{e}")
         raise _error(status.HTTP_502_BAD_GATEWAY, "EMBEDDING_FAILED", "教材處理失敗（AI 向量服務沒有回應），請稍後再試")
-    return {"data": {k: material.get(k) for k in MATERIAL_FIELDS.split(", ")}}
+    fields = TOOL_MATERIAL_FIELDS if tool_id else MATERIAL_FIELDS
+    return {"data": {k: material.get(k) for k in fields.split(", ")}}
 
 
 @router.get("/{course_id}/materials/{material_id}/chunks")
@@ -141,3 +161,84 @@ async def delete_material(course_id: UUID, material_id: UUID, user: CurrentUser 
     if not res.data:
         raise _error(status.HTTP_404_NOT_FOUND, "MATERIAL_NOT_FOUND", "找不到這份教材")
     return {"success": True, "message": "已刪除教材"}
+
+
+
+# ──────────────────────────────────────────
+# 機器人的參考檔（#112，migration 031）
+# ──────────────────────────────────────────
+
+def _tool_or_404(db, tool_id: str) -> dict:
+    res = db.table("ai_tools").select("id, created_by").eq("id", tool_id).limit(1).execute()
+    if not res.data:
+        raise _error(status.HTTP_404_NOT_FOUND, "TOOL_NOT_FOUND", "找不到該 AI 機器人")
+    return res.data[0]
+
+
+def _require_tool_editor(db, user: CurrentUser, tool_id: str) -> None:
+    from api.teacher import can_edit_tool
+
+    if not can_edit_tool(user, _tool_or_404(db, tool_id)):
+        raise _error(status.HTTP_403_FORBIDDEN, "PERMISSION_DENIED", "只有建立這支機器人的老師或教授可以修改參考檔")
+
+
+def _run_tool(fn):
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001
+        if migration_missing(e) or "tool_id" in str(e):
+            raise _migration_required("031_tool_files_chat_attachments.sql")
+        raise
+
+
+@tool_router.get("/{tool_id}/materials")
+async def list_tool_materials(tool_id: UUID, user: CurrentUser = Depends(require_staff)):
+    db = get_supabase()
+    tool_id = str(tool_id)
+    _tool_or_404(db, tool_id)
+    res = _run_tool(lambda: db.table("course_materials").select(TOOL_MATERIAL_FIELDS).eq("tool_id", tool_id)
+                    .order("created_at", desc=True).execute())
+    return {"data": res.data or []}
+
+
+@tool_router.post("/{tool_id}/materials", status_code=status.HTTP_201_CREATED)
+async def create_tool_material(tool_id: UUID, body: CreateMaterialRequest, user: CurrentUser = Depends(require_staff)):
+    db = get_supabase()
+    tool_id = str(tool_id)
+    _require_tool_editor(db, user, tool_id)
+    return await _save(db, None, body.title, body.content, user, "text", tool_id=tool_id)
+
+
+@tool_router.post("/{tool_id}/materials/upload", status_code=status.HTTP_201_CREATED)
+async def upload_tool_material(
+    tool_id: UUID,
+    file: UploadFile = File(...),
+    title: str = Form(default="", max_length=100),
+    user: CurrentUser = Depends(require_staff),
+):
+    """上傳 pdf、docx、pptx、txt、md 給這支機器人當參考：取出文字 → 個資檢查 → 切段 → 向量；原始檔不保存"""
+    db = get_supabase()
+    tool_id = str(tool_id)
+    _require_tool_editor(db, user, tool_id)
+    name, text, source_type = await _read_upload(file, title)
+    return await _save(db, None, name, text, user, source_type, tool_id=tool_id)
+
+
+@tool_router.get("/{tool_id}/materials/{material_id}/chunks")
+async def list_tool_chunks(tool_id: UUID, material_id: UUID, user: CurrentUser = Depends(require_staff)):
+    db = get_supabase()
+    res = _run_tool(lambda: db.table("material_chunks").select("chunk_index, content")
+                    .eq("tool_id", str(tool_id)).eq("material_id", str(material_id)).order("chunk_index").execute())
+    return {"data": res.data or []}
+
+
+@tool_router.delete("/{tool_id}/materials/{material_id}")
+async def delete_tool_material(tool_id: UUID, material_id: UUID, user: CurrentUser = Depends(require_staff)):
+    db = get_supabase()
+    tool_id = str(tool_id)
+    _require_tool_editor(db, user, tool_id)
+    res = _run_tool(lambda: db.table("course_materials").delete()
+                    .eq("tool_id", tool_id).eq("id", str(material_id)).execute())
+    if not res.data:
+        raise _error(status.HTTP_404_NOT_FOUND, "MATERIAL_NOT_FOUND", "找不到這份參考檔")
+    return {"success": True, "message": "已刪除參考檔"}

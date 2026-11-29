@@ -12,17 +12,21 @@
   - 對話機器人可以只在某個階段出場（chat_room_bots.step_id），也可以整個模組共用（module_id、step_id 為 NULL）
   - 階段沒有任何對話機器人時，由評分機器人陪學生對話（chat_partners）
   - 訊息仍記在各階段的 step_id 底下；機器人回覆時看得到整個模組最近的對話，評分只評這個階段的對話
+
+學生附檔（#112，migration 031）：chat_messages.attachment = {"name", "type", "chars", "text"}，
+  text 是取出的文字（已過個資檢查，原始檔不保存）；機器人回覆與評分都讀得到內容。
 """
 
 import re
 from typing import Optional
 
-from core.ai.agents.chat_agents import ChatBot, ChatTurn
+from core.ai.agents.chat_agents import ATTACHMENT_MESSAGE_CHARS, MESSAGE_CHARS, ChatBot, ChatTurn
 
 BOT_SELECT_020 = "id, tool_id, display_name, when_to_use, sort_order, ai_tools(id, title, system_prompt, role_instruction, status)"
 # migration 021 之後：用 * 一起讀 use_materials（學習助教）與 tool_version（024，停在舊版）
 BOT_SELECT = "*, ai_tools(id, title, system_prompt, role_instruction, status, version)"
-MESSAGE_SELECT = "id, role, tool_id, bot_name, content, routing, attempt_id, created_at"
+# 用 *：還沒跑 031 時沒有 attachment 欄位，照樣讀得到
+MESSAGE_SELECT = "*"
 
 # 一次讀進來的對話則數（畫面與 prompt 共用）；評分時讀整串
 HISTORY_LOAD_LIMIT = 200
@@ -30,8 +34,12 @@ HISTORY_LOAD_LIMIT = 200
 MODULE_HISTORY_LIMIT = 500
 # 機器人回覆時參考的整個模組最近對話則數（跨階段接續）
 MODULE_CONTEXT_TURNS = 40
-# 送去評分的對話字數上限（與作答字數上限同級，太長就從最舊的捨棄）
-TRANSCRIPT_CHARS = 12000
+# 送去評分的對話字數上限（太長就從最舊的捨棄）；附檔會讓對話變長，所以比作答字數上限寬
+TRANSCRIPT_CHARS = 20000
+# 附檔內容：一份檔案取出的文字上限（超過請學生只上傳需要的部分）、放進對話與評分的字數
+MAX_ATTACHMENT_CHARS = 30000
+ATTACHMENT_TURN_CHARS = 6000
+ATTACHMENT_TRANSCRIPT_CHARS = 8000
 
 UNDEFINED_TABLE = "42P01"
 UNDEFINED_COLUMN = "42703"
@@ -188,7 +196,7 @@ def load_module_history(db, user_id: str, module_id: str, limit: int = MODULE_HI
     """這位學生在整個模組（所有階段）的對話，舊 → 新；每則帶 step_id"""
     res = (
         db.table("chat_messages")
-        .select(MESSAGE_SELECT + ", step_id")
+        .select(MESSAGE_SELECT)
         .eq("user_id", user_id)
         .eq("module_id", module_id)
         .order("created_at", desc=True)
@@ -199,8 +207,32 @@ def load_module_history(db, user_id: str, module_id: str, limit: int = MODULE_HI
     return sorted(rows, key=lambda r: r.get("created_at") or "")
 
 
+def attachment_of(row: dict) -> Optional[dict]:
+    att = row.get("attachment") if isinstance(row, dict) else None
+    return att if isinstance(att, dict) and att.get("name") else None
+
+
+def with_attachment(content: str, attachment: Optional[dict], limit: int) -> str:
+    """學生訊息＋附檔內容（給機器人讀、給評分機器人評）"""
+    if not attachment:
+        return content
+    text = (attachment.get("text") or "").strip()
+    if len(text) > limit:
+        text = text[:limit] + "…（後面省略）"
+    return f"{content}\n\n〔學生附檔：{attachment['name']}〕\n{text}".strip()
+
+
 def to_turns(rows: list[dict]) -> list[ChatTurn]:
-    return [ChatTurn(role=r.get("role") or "student", content=r.get("content") or "", bot_name=r.get("bot_name")) for r in rows]
+    turns = []
+    for r in rows:
+        att = attachment_of(r)
+        turns.append(ChatTurn(
+            role=r.get("role") or "student",
+            content=with_attachment(r.get("content") or "", att, ATTACHMENT_TURN_CHARS),
+            bot_name=r.get("bot_name"),
+            max_chars=ATTACHMENT_MESSAGE_CHARS if att else MESSAGE_CHARS,
+        ))
+    return turns
 
 
 def save_message(db, row: dict) -> dict:
@@ -218,7 +250,8 @@ def transcript_for_evaluation(rows: list[dict], limit: int = TRANSCRIPT_CHARS) -
         if (r.get("routing") or {}).get("by") == "evaluate" and r.get("role") == "bot":
             continue
         speaker = "學生" if r.get("role") == "student" else (r.get("bot_name") or "機器人")
-        lines.append(f"{speaker}：{(r.get('content') or '').strip()}")
+        content = with_attachment((r.get("content") or "").strip(), attachment_of(r), ATTACHMENT_TRANSCRIPT_CHARS)
+        lines.append(f"{speaker}：{content}")
 
     kept, total = [], 0
     for line in reversed(lines):
@@ -243,5 +276,7 @@ def public_message(row: dict) -> dict:
         "sources": routing.get("sources") or [],
         "attempt_id": row.get("attempt_id"),
         "step_id": row.get("step_id"),
+        # 學生附檔：只回檔名、格式、字數（內容不回給前端）
+        "attachment": {k: att.get(k) for k in ("name", "type", "chars")} if (att := attachment_of(row)) else None,
         "created_at": row.get("created_at"),
     }
