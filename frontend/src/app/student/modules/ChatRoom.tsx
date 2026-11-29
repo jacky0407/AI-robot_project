@@ -44,6 +44,8 @@ export type ChatMessage = {
   sources?: string[];
   // 屬於哪個階段（#108）
   step_id?: string | null;
+  // 學生附檔（#112）：只有檔名、格式、字數；原始檔不保存
+  attachment?: { name: string; type?: string; chars?: number } | null;
 };
 
 const MAX_CHARS = 2000;
@@ -201,6 +203,12 @@ export default function ChatRoom({
                 border: m.role === "student" ? "none" : `1px solid ${m.routed_by === "evaluate" ? "#e3cf9f" : A.line}`,
               }}
             >
+              {m.attachment && (
+                <div style={{ fontSize: "12px", marginBottom: "4px", opacity: 0.9 }}>
+                  📎 {m.attachment.name}
+                  {typeof m.attachment.chars === "number" ? `（${m.attachment.chars.toLocaleString()} 字）` : ""}
+                </div>
+              )}
               {m.content}
               {m.sources && m.sources.length > 0 && (
                 <div style={{ fontSize: "12px", color: A.muted, marginTop: "6px" }}>參考教材：{m.sources.join("、")}</div>

@@ -5,11 +5,17 @@
   GET  /api/chat/modules/{module_id}?step_id=                     一個模組一個聊天室（#108）：階段、整個模組的對話、目前階段的機器人
   GET  /api/chat/steps/{step_id}                                  單一關卡的聊天室資訊與對話（舊畫面用）
   POST /api/chat/sessions/{session_id}/steps/{step_id}/messages   傳一則訊息到某個階段（SSE）
+  POST /api/chat/sessions/{session_id}/steps/{step_id}/attachments 附檔傳訊息（multipart：file＋content，SSE；#112）
 教師端：
   GET  /api/chat/modules/{module_id}/users/{user_id}              某位學生在整個模組的對話（標出每則屬於哪個階段）
 
 一個模組一個聊天室（#108，migration 030）：關卡是聊天室裡的「階段」，訊息、評分、複核、解鎖都照舊記在各階段。
 機器人回覆時看得到整個模組最近的對話（跨階段接續）；送出評分只評目前這個階段的對話。
+
+#112（migration 031）：
+  - 學生附檔：pdf、docx、pptx、txt、md，取出文字 → 個資檢查（命中 400，不存、不扣次數）→ 存在訊息的 attachment；
+    原始檔不保存。回答的機器人讀得到內容，送出評分時算進這個階段的對話。附檔的訊息照樣扣一次。
+  - 機器人的參考檔：老師放在某支機器人的檔（api/materials.py），這支機器人回答與評分前用學生的訊息搜尋。
 
 每則學生訊息：
   1. 個資偵測（命中 400，不存、不扣次數、不呼叫 LLM）
@@ -27,7 +33,8 @@ import logging
 import traceback
 from typing import AsyncGenerator
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -39,8 +46,13 @@ from core.ai_usage import check_budget, course_for_access, track_usage, usage_to
 from core.ai.rubric_formatter import normalize_rubric
 from core.tool_lock import apply_locked_version
 from core.auth import CurrentUser, get_current_user, require_staff
+from core.ai.agents.chat_agents import ATTACHMENT_MESSAGE_CHARS, MESSAGE_CHARS
+from core.file_text import MAX_FILE_BYTES, FileTextError, extract_text
 from core.chat_room import (
+    ATTACHMENT_TURN_CHARS,
+    MAX_ATTACHMENT_CHARS,
     MODULE_CONTEXT_TURNS,
+    with_attachment,
     chat_partners,
     evaluator_bot,
     find_mention,
@@ -64,6 +76,9 @@ from core.materials import (
     own_attempt_lines,
     prior_questions_to,
     search_materials,
+    search_tool_materials,
+    tool_context_block,
+    tools_with_materials,
 )
 from core.pass_mode import effective_pass_mode, has_rubric, status_after_submit
 from core.step_forward import extract_and_save
@@ -260,9 +275,47 @@ async def send_message(
     body: ChatMessageRequest,
     user: CurrentUser = Depends(get_current_user),
 ):
+    return await _handle_message(session_id, step_id, (body.content or "").strip(), body.evaluate, user)
+
+
+@router.post("/sessions/{session_id}/steps/{step_id}/attachments")
+async def send_attachment(
+    session_id: str,
+    step_id: str,
+    file: UploadFile = File(...),
+    content: str = Form(default="", max_length=MAX_MESSAGE_CHARS),
+    user: CurrentUser = Depends(get_current_user),
+):
+    """
+    學生附檔傳訊息（#112）：取出文字 → 個資檢查 → 和訊息一起交給機器人。
+    取文字失敗、太長、含個資都回 400，不存、不扣次數；原始檔不保存。
+    """
+    data = await file.read(MAX_FILE_BYTES + 1)
+    filename = (file.filename or "").strip() or "未命名檔案"
+    try:
+        text, file_type = await run_in_threadpool(extract_text, filename, data)
+    except FileTextError as e:
+        raise _error(400, e.code, e.message)
+    if not text.strip():
+        raise _error(400, "EMPTY_TEXT", "這個檔案讀不到文字（可能是掃描檔或圖片），請改上傳含文字的檔案或直接打字")
+    if len(text) > MAX_ATTACHMENT_CHARS:
+        raise _error(400, "ATTACHMENT_TOO_LONG",
+                     f"檔案的文字太長（上限 {MAX_ATTACHMENT_CHARS:,} 字），請只上傳需要的部分")
+    pii = detect_pii(text)
+    if pii.has_risk:
+        raise HTTPException(status_code=400, detail={
+            "code": "PII_DETECTED",
+            "message": f"檔案內容{pii.warning_message}",
+            "detected_types": pii.detected_types,
+        })
+    attachment = {"name": filename[:200], "type": file_type, "chars": len(text), "text": text}
+    return await _handle_message(session_id, step_id, content.strip(), False, user, attachment=attachment)
+
+
+async def _handle_message(session_id: str, step_id: str, content: str, evaluate: bool, user: CurrentUser,
+                          *, attachment: dict | None = None):
     session_id = parse_session_id(session_id)
-    content = (body.content or "").strip()
-    if not content and not body.evaluate:
+    if not content and not evaluate and not attachment:
         raise _error(400, "EMPTY_MESSAGE", "請先輸入訊息")
 
     # 步驟一：個資偵測（命中就不存、不扣次數）
@@ -296,7 +349,7 @@ async def send_message(
 
     candidates = bots + ([evaluator] if evaluator and all(b.tool_id != evaluator.tool_id for b in bots) else [])
     mentioned = find_mention(content, candidates)
-    wants_evaluation = body.evaluate or (evaluator is not None and mentioned is not None and mentioned.tool_id == evaluator.tool_id)
+    wants_evaluation = evaluate or (evaluator is not None and mentioned is not None and mentioned.tool_id == evaluator.tool_id)
     if not wants_evaluation and not bots:
         raise _error(400, "NO_CHAT_BOTS", "這個聊天室還沒有可以對話的機器人，請老師到模組管理設定")
 
@@ -308,11 +361,23 @@ async def send_message(
     usage = practice._usage_context(db, user, access, course_id, step, student_key)
 
     student_row = None
-    if content:
-        student_row = save_message(db, {
+    if content or attachment:
+        row = {
             "user_id": user.id, "module_id": module_id, "step_id": step_id,
-            "session_id": linked_session_id, "role": "student", "content": content,
-        })
+            "session_id": linked_session_id, "role": "student",
+            "content": content or f"（上傳檔案：{attachment['name']}）",
+        }
+        if attachment:
+            row["attachment"] = attachment
+        try:
+            student_row = save_message(db, row)
+        except Exception as e:  # noqa: BLE001
+            if attachment and ("attachment" in str(e) or migration_missing(e)):
+                if quota:
+                    refund_quota(db, access)
+                raise _error(503, "MIGRATION_REQUIRED",
+                             "資料庫還沒更新：請執行 supabase/migrations/031_tool_files_chat_attachments.sql")
+            raise
 
     async def events() -> AsyncGenerator[str, None]:
         with use_api_key(student_key), track_usage(usage):
@@ -327,7 +392,8 @@ async def send_message(
                                                  linked_session_id):
                         yield event
                 else:
-                    async for event in _reply(db, user, step, bots, mentioned, context_rows, content, linked_session_id):
+                    async for event in _reply(db, user, step, bots, mentioned, context_rows, content, linked_session_id,
+                                              attachment=attachment):
                         yield event
             except Exception as e:  # noqa: BLE001
                 logger.error(f"chat error:\n{traceback.format_exc()}")
@@ -340,42 +406,63 @@ async def send_message(
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-async def _reply(db, user, step, bots, mentioned, history_rows, content, session_id) -> AsyncGenerator[str, None]:
+async def _reply(db, user, step, bots, mentioned, history_rows, content, session_id,
+                 *, attachment: dict | None = None) -> AsyncGenerator[str, None]:
     """
     一則訊息只讓一個機器人回答：有 @ 就是它，否則交給調度員。
     history_rows = 整個模組的對話：最近 MODULE_CONTEXT_TURNS 則給機器人當上下文（跨階段接續），
     學習助教「同一個問題問了幾次」看整個模組。
+    attachment = 學生這則附的檔（#112）：機器人讀得到內容；搜尋教材與參考檔時，沒打字就用檔案開頭當問題。
     """
     turns = to_turns(history_rows[-MODULE_CONTEXT_TURNS:])
+    query = content or (f"{attachment['name']}\n{(attachment.get('text') or '')[:500]}" if attachment else "")
+    message = with_attachment(content, attachment, ATTACHMENT_TURN_CHARS)
     if mentioned is not None:
         bot, routing = mentioned, {"by": "mention", "reason": f"學生 @{mentioned.name}"}
     elif len(bots) == 1:
         bot, routing = bots[0], {"by": "only_bot", "reason": "聊天室只有一個對話機器人"}
     else:
-        bot, reason = await router_agent.route(content, turns, bots)
+        bot, reason = await router_agent.route(query, turns, bots)
         routing = {"by": "router", "reason": reason}
 
     yield practice._sse_event("bot_selected", {"tool_id": bot.tool_id, "bot_name": bot.name, **routing})
     context = ""
     if bot.use_materials:
         # 學習助教（#67）：先查這門課的教材與學生自己的作答紀錄，再回答
-        context, sources = await _tutor_context(db, user, step, content)
+        context, sources = await _tutor_context(db, user, step, query)
         routing["sources"] = sources
         yield practice._sse_event("materials_used", {"sources": sources})
         # 不直接給答案；同一個問題問到第 N 次才給（老師 11/24 確認）
-        repeats = await count_same_question(content, prior_questions_to(history_rows, bot.tool_id))
+        repeats = await count_same_question(query, prior_questions_to(history_rows, bot.tool_id))
         mode, rule = answer_policy(repeats + 1, get_settings().tutor_answer_after)
         routing["answer_mode"] = mode
         routing["times_asked"] = repeats + 1
         context = f"{rule}\n\n{context}"
-    with usage_tool(bot.tool_id):  # 回覆的費用記在回答的機器人名下
-        text = await chat_bot_agent.reply(bot, bots, turns, content, context)
+    with usage_tool(bot.tool_id):  # 回覆與搜尋參考檔的費用記在回答的機器人名下
+        # 老師放在這支機器人的參考檔（#112）：有才搜，搜到相關段落才放進 prompt
+        reference = await _tool_reference(db, bot.tool_id, query)
+        if reference:
+            context = "\n\n".join(part for part in (context, reference[0]) if part)
+            routing["sources"] = [*routing.get("sources", []), *reference[1]]
+            yield practice._sse_event("materials_used", {"sources": routing["sources"]})
+        text = await chat_bot_agent.reply(bot, bots, turns, message, context,
+                                          message_chars=ATTACHMENT_MESSAGE_CHARS if attachment else MESSAGE_CHARS)
     row = save_message(db, {
         "user_id": user.id, "module_id": step.get("module_id"), "step_id": step["id"],
         "session_id": session_id, "role": "bot", "tool_id": bot.tool_id, "bot_name": bot.name,
         "content": text, "routing": routing,
     })
     yield practice._sse_event("bot_reply", {"message": public_message(row)})
+
+
+async def _tool_reference(db, tool_id: str, query: str, *, for_evaluation: bool = False) -> tuple[str, list[str]] | None:
+    """這支機器人的參考檔裡和 query 相關的段落；沒有參考檔或沒搜到回 None"""
+    if not tool_id or tool_id not in tools_with_materials(db, [tool_id]):
+        return None
+    chunks = await search_tool_materials(db, tool_id, query)
+    if not chunks:
+        return None
+    return tool_context_block(chunks, for_evaluation=for_evaluation), [c.label for c in chunks]
 
 
 async def _tutor_context(db, user, step, question: str) -> tuple[str, list[str]]:
@@ -414,6 +501,10 @@ async def _evaluate(db, user, step, evaluator, rows, session_id) -> AsyncGenerat
     pass_mode = effective_pass_mode(step, scoring)
     pass_score = step.get("pass_score") or 75
     system_prompt = tool.get("system_prompt") or "你是一位學前特殊教育的評分助理。"
+    # 評分機器人的參考檔（#112）：用這個階段最近的對話搜尋，搜到的段落放進評分的 system prompt
+    reference = await _tool_reference(db, evaluator.tool_id, transcript[-1500:], for_evaluation=True)
+    if reference:
+        system_prompt = f"{system_prompt}\n\n{reference[0]}"
     yield practice._sse_event("bot_selected", {
         "tool_id": evaluator.tool_id, "bot_name": evaluator.name, "by": "evaluate", "reason": "送出評分",
     })
