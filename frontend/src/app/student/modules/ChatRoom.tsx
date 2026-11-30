@@ -2,16 +2,20 @@
 
 // 多機器人聊天室（#68）：取代原本「寫完一整份作答再送出」的關卡
 // - 每則訊息只由一個機器人回答：打 @名稱 指定，沒指定時系統依內容挑一個
-// - @ 評分機器人或按「送出評分」：評分機器人評整段對話，結果顯示在左邊的「評分與回饋」
+// - @ 評分機器人或按「送出評分」：評分機器人評整段對話，評分結果直接長在對話裡（評分卡），也轉給頁面
+//   （頁面要知道有沒有通過，決定「下一題」按鈕）
 // - 每日次數按每一則訊息計算
 // - 一個模組一個聊天室（#108）：傳入 stages 時，對話依階段畫出分隔線；訊息送到目前階段（room.step_id）
-// - 樣式：方案 A「溫暖專業」的聊天排版（docs/UI_STYLE.md）：學生訊息主色底白字、機器人訊息紙張色底加細框、
-//   評分結果淡琥珀底；標題用明體
+// - GPT 式排版：訊息直接排在頁面上（不是框在固定高度的盒子裡），輸入框固定在視窗底部中間；
+//   按下送出就清空輸入框，送不出去（個資、次數、連線）時把內容放回來
+// - 樣式：方案 A「溫暖專業」（docs/UI_STYLE.md）：學生訊息主色底、機器人訊息直接排文字、評分用注意色；標題用明體
 // 後端：GET /api/chat/steps/{step_id}、POST /api/chat/sessions/{session_id}/steps/{step_id}/messages（SSE）
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, streamSSE } from "@/utils/api";
 import { A, TITLE_FONT } from "../../theme";
+import Composer, { ToolChip } from "./Composer";
+import { BotTurn, EMPTY_RUN, RunResultCard, StudentTurn, applyRunEvent, type RunState } from "./RunResult";
 
 export type ChatRoomInfo = {
   chat: true;
@@ -49,7 +53,10 @@ export type ChatMessage = {
 };
 
 const MAX_CHARS = 2000;
-// 評分相關的事件交給頁面原本的「評分與回饋」顯示
+
+// 對話裡的一項：一則訊息，或這次送出評分時即時長出來的評分卡
+type Item = { kind: "msg"; message: ChatMessage } | { kind: "eval"; run: RunState; streaming: boolean; botName: string; stepId: string };
+// 評分相關的事件：在對話裡長成評分卡，也轉給頁面
 const EVALUATION_EVENTS = new Set(["score_start", "analysis_start", "dimension_score", "score_complete", "feedback_complete", "pass_status", "errors_detected"]);
 
 const ROUTED_LABEL: Record<string, string> = {
@@ -68,6 +75,7 @@ export default function ChatRoom({
   room,
   sessionId,
   disabledReason,
+  footnote,
   onEvaluationStart,
   onEvaluationEvent,
   onFinished,
@@ -78,6 +86,8 @@ export default function ChatRoom({
   room: ChatRoomInfo;
   sessionId: string;
   disabledReason?: string;
+  // 輸入框下方的小字（剩餘次數等）；不傳就顯示字數
+  footnote?: React.ReactNode;
   onEvaluationStart: () => void;
   onEvaluationEvent: (event: string, data: Record<string, unknown>) => void;
   onFinished: (evaluated: boolean) => void;
@@ -86,44 +96,78 @@ export default function ChatRoom({
   stages?: ChatStage[];
   header?: React.ReactNode;
 }) {
-  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages ?? room.messages ?? []);
+  const [items, setItems] = useState<Item[]>(() => (initialMessages ?? room.messages ?? []).map((m) => ({ kind: "msg", message: m })));
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string>("");
   const [warning, setWarning] = useState("");
-  const listRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const firstRender = useRef(true);
 
+  // 有新訊息就捲到最下面（第一次載入不捲，讓學生先看到關卡說明）
   useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages, busy]);
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [items, busy]);
 
-  const everyone = [...room.bots.map((b) => b.name), ...(room.evaluator ? [room.evaluator.name] : [])];
+  const messages = items.flatMap((it) => (it.kind === "msg" ? [it.message] : []));
+  const hasMessages = messages.length > 0;
+  // 送出評分只評「這個階段」的對話：目前階段還沒有訊息就不能評
+  const hasStageMessages = stages ? messages.some((m) => (m.step_id ?? room.step_id) === room.step_id) : hasMessages;
+
+  // 更新最後一張評分卡
+  const updateEval = (fn: (it: Extract<Item, { kind: "eval" }>) => Extract<Item, { kind: "eval" }>) =>
+    setItems((prev) => {
+      const idx = prev.map((it) => it.kind).lastIndexOf("eval");
+      if (idx < 0) return prev;
+      const next = [...prev];
+      next[idx] = fn(prev[idx] as Extract<Item, { kind: "eval" }>);
+      return next;
+    });
 
   const send = async (evaluate: boolean) => {
     const content = text.trim();
     if (!content && !evaluate) return;
     const mentionsEvaluator = !!room.evaluator && new RegExp(`[@＠]\\s*${room.evaluator.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(content);
     const evaluating = evaluate || mentionsEvaluator;
-    setBusy(evaluating ? "評分機器人評分中…" : "機器人回覆中…");
+    setBusy(evaluating ? `${room.evaluator?.name ?? "評分機器人"} 正在看這個階段的對話…` : "思考中…");
     setWarning("");
+    // 按下送出就清空輸入框；送不出去時再把內容放回來
+    setText("");
     if (evaluating) onEvaluationStart();
+    let evalAdded = false;
+    let saved = false;
     try {
       await streamSSE(
         `/api/chat/sessions/${sessionId}/steps/${room.step_id}/messages`,
         { method: "POST", body: JSON.stringify({ content, evaluate }) },
         (event, data) => {
           if (event === "message_saved" && data.message) {
-            setMessages((prev) => [...prev, data.message as ChatMessage]);
-            setText("");
+            setItems((prev) => [...prev, { kind: "msg", message: data.message as ChatMessage }]);
+            saved = true;
           } else if (event === "bot_selected") {
-            setBusy(`${String(data.bot_name ?? "機器人")} 回覆中…`);
+            setBusy(`${String(data.bot_name ?? "機器人")} 思考中…`);
           } else if (event === "materials_used") {
-            setBusy((b) => `${b.replace("回覆中…", "")}查過教材，回覆中…`);
+            setBusy((b) => `${b.replace("思考中…", "")}查過教材，正在回覆…`);
           } else if (event === "bot_reply") {
-            setMessages((prev) => [...prev, data.message as ChatMessage]);
+            const message = data.message as ChatMessage;
+            // 評分完後端會再存一則摘要；這次已經有完整的評分卡，摘要只在重新整理後的紀錄裡顯示
+            if (message.routed_by === "evaluate" && evalAdded) updateEval((it) => ({ ...it, streaming: false }));
+            else setItems((prev) => [...prev, { kind: "msg", message }]);
           } else if (event === "error") {
             setWarning(String(data.message ?? "回覆失敗，請稍後再試"));
           }
-          if (EVALUATION_EVENTS.has(event) || (evaluating && event === "error")) onEvaluationEvent(event, data);
+          if (EVALUATION_EVENTS.has(event) || (evaluating && event === "error")) {
+            if (!evalAdded) {
+              evalAdded = true;
+              setBusy("");
+              setItems((prev) => [...prev, { kind: "eval", run: { ...EMPTY_RUN }, streaming: true, botName: room.evaluator?.name ?? "評分機器人", stepId: room.step_id }]);
+            }
+            updateEval((it) => ({ ...it, run: applyRunEvent(it.run, event, data) }));
+            onEvaluationEvent(event, data);
+          }
         }
       );
     } catch (err) {
@@ -134,6 +178,9 @@ export default function ChatRoom({
         setWarning(err instanceof ApiError ? (err.status === 401 ? "登入已過期，請重新登入。" : err.message) : "連不到後端，請稍後再試。");
       }
     } finally {
+      // 訊息沒存進去（個資偵測、次數用完、連線失敗）：內容放回輸入框
+      if (content && !saved) setText((cur) => cur || content);
+      if (evalAdded) updateEval((it) => ({ ...it, streaming: false }));
       setBusy("");
       onFinished(evaluating);
     }
@@ -141,115 +188,143 @@ export default function ChatRoom({
 
   const stageById = new Map((stages ?? []).map((st) => [st.step_id, st]));
   const currentStage = stageById.get(room.step_id);
-  const lastStepId = messages.length ? messages[messages.length - 1].step_id ?? room.step_id : null;
+  // 每一項屬於哪個階段（評分卡記在送出時的階段）
+  const stepOf = (it: Item) => (it.kind === "msg" ? it.message.step_id ?? room.step_id : it.stepId);
   // 目前階段還沒有任何訊息：在最後面畫出這個階段的開場
-  const showCurrentIntro = Boolean(stages && currentStage && lastStepId !== room.step_id && !messages.some((m) => m.step_id === room.step_id));
+  const showCurrentIntro = Boolean(stages && currentStage && !items.some((it) => stepOf(it) === room.step_id));
 
   const insertMention = (name: string) => setText((t) => `@${name} ${t.replace(/^[@＠]\S*\s*/, "")}`);
   const blocked = Boolean(disabledReason) || Boolean(busy);
+  const everyone = [...room.bots.map((b) => b.name), ...(room.evaluator ? [room.evaluator.name] : [])];
 
   return (
-    <div style={{ backgroundColor: A.card, borderRadius: "6px", padding: "18px", border: `1px solid ${A.line}`, display: "flex", flexDirection: "column", gap: "12px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px", flexWrap: "wrap" }}>
-        <h3 style={{ fontFamily: TITLE_FONT, fontSize: "17px", fontWeight: 700, margin: 0 }}>{stages ? "模組聊天室" : "聊天室"}</h3>
-        <span style={{ fontSize: "12px", color: A.muted }}>每則訊息由一個機器人回答，打 @名稱 可以指定</span>
-      </div>
-
+    <>
       {header}
 
-      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-        {room.bots.map((b) => (
-          <button key={b.tool_id} type="button" onClick={() => insertMention(b.name)} title={b.when_to_use || undefined} style={chip(false)}>
-            @{b.name}
-          </button>
-        ))}
-        {room.evaluator && (
-          <button type="button" onClick={() => insertMention(room.evaluator!.name)} title="評分機器人：@ 它會評這個階段的對話" style={chip(true)}>
-            @{room.evaluator.name}（評分）
-          </button>
-        )}
-        {room.evaluator_chats && (
-          <span style={{ fontSize: "11px", color: A.muted, alignSelf: "center" }}>這個階段直接打字就會由 {room.evaluator?.name} 回覆；@ 它代表送出評分</span>
-        )}
-      </div>
+      {!hasMessages && !showCurrentIntro && (
+        <p style={{ margin: "4px 0 0 40px", fontSize: "14px", color: A.muted, lineHeight: 1.7 }}>
+          一起討論的有：{everyone.join("、") || "（老師還沒設定機器人）"}。直接打字開始，或在下方點 @ 指定要問誰。
+        </p>
+      )}
 
-      <div ref={listRef} style={{ height: "420px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px", padding: "4px 2px" }}>
-        {messages.length === 0 && !showCurrentIntro && (
-          <p style={{ margin: "auto", textAlign: "center", fontSize: "13px", color: A.muted }}>
-            還沒有對話。先打個招呼，或用 @ 找特定的機器人。
-            <br />
-            聊天室裡有：{everyone.join("、") || "（老師還沒設定機器人）"}
-          </p>
-        )}
-        {messages.map((m, i) => (
-          <div key={m.id ?? i} style={{ display: "contents" }}>
-          {stages && m.step_id && m.step_id !== messages[i - 1]?.step_id && <StageDivider stage={stageById.get(m.step_id)} showIntro={m.step_id === room.step_id} />}
-          <div style={{ alignSelf: m.role === "student" ? "flex-end" : "flex-start", maxWidth: "78%" }}>
-            {m.role === "bot" && (
-              <div style={{ fontSize: "11px", color: A.muted, marginBottom: "3px" }}>
-                <span style={{ color: m.routed_by === "evaluate" ? A.warn : A.ink, fontWeight: 500 }}>{m.bot_name ?? "機器人"}</span>
-                {m.routed_by && ROUTED_LABEL[m.routed_by] ? `・${ROUTED_LABEL[m.routed_by]}` : null}
-              </div>
+      {items.map((it, i) => {
+        const stepId = stepOf(it);
+        const prevStep = i > 0 ? stepOf(items[i - 1]) : null;
+        const divider = stages && stepId && stepId !== prevStep ? <StageDivider stage={stageById.get(stepId)} showIntro={stepId === room.step_id} /> : null;
+        if (it.kind === "eval") {
+          return (
+            <div key={`eval-${i}`} style={{ display: "contents" }}>
+              {divider}
+              <BotTurn name={it.botName} note="評分" tone="warning">
+                <RunResultCard run={it.run} streaming={it.streaming} />
+              </BotTurn>
+            </div>
+          );
+        }
+        const m = it.message;
+        const isEval = m.routed_by === "evaluate";
+        return (
+          <div key={m.id ?? `m-${i}`} style={{ display: "contents" }}>
+            {divider}
+            {m.role === "student" ? (
+              <StudentTurn>
+                {m.attachment && (
+                  <span style={{ display: "block", fontSize: "12px", marginBottom: "4px", opacity: 0.9 }}>
+                    附檔：{m.attachment.name}
+                    {typeof m.attachment.chars === "number" ? `（${m.attachment.chars.toLocaleString()} 字）` : ""}
+                  </span>
+                )}
+                {m.content}
+              </StudentTurn>
+            ) : (
+              <BotTurn name={m.bot_name ?? "機器人"} note={m.routed_by ? ROUTED_LABEL[m.routed_by] || undefined : undefined} tone={isEval ? "warning" : "primary"}>
+                <div
+                  style={{
+                    fontSize: "15px",
+                    lineHeight: 1.85,
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-word",
+                    color: A.ink,
+                    ...(isEval ? { padding: "10px 14px", borderRadius: "6px", backgroundColor: A.warnSoft, borderLeft: `3px solid ${A.warn}` } : {}),
+                  }}
+                >
+                  {m.content}
+                </div>
+                {m.sources && m.sources.length > 0 && <div style={{ fontSize: "12px", color: A.muted, marginTop: "6px" }}>參考教材：{m.sources.join("、")}</div>}
+              </BotTurn>
             )}
-            <div
+          </div>
+        );
+      })}
+      {showCurrentIntro && <StageDivider stage={currentStage} showIntro />}
+
+      {busy && (
+        <div role="status" style={{ display: "flex", gap: "10px", alignItems: "center", marginLeft: "40px", fontSize: "13px", color: A.muted }}>
+          <span className="chat-dots" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </span>
+          {busy}
+        </div>
+      )}
+      <div ref={endRef} style={{ scrollMarginBottom: "var(--composer-h, 200px)" }} />
+
+      <Composer
+        value={text}
+        onChange={setText}
+        onSend={() => send(false)}
+        sendLabel="送出"
+        sendDisabled={blocked || !text.trim()}
+        enterToSend
+        maxLength={MAX_CHARS}
+        placeholder={disabledReason ?? "輸入訊息，Enter 送出、Shift+Enter 換行。請勿輸入真實姓名、電話等個資"}
+        warning={warning}
+        tools={
+          <>
+            {room.bots.map((b) => (
+              <ToolChip key={b.tool_id} onClick={() => insertMention(b.name)} title={b.when_to_use || undefined}>
+                @{b.name}
+              </ToolChip>
+            ))}
+            {room.evaluator && (
+              <ToolChip tone="warning" onClick={() => insertMention(room.evaluator!.name)} title="評分機器人：@ 它會評這個階段的對話">
+                @{room.evaluator.name}（評分）
+              </ToolChip>
+            )}
+            {room.evaluator_chats && (
+              <span style={{ fontSize: "12px", color: A.muted, alignSelf: "center" }}>這個階段直接打字由 {room.evaluator?.name} 回覆；@ 它代表送出評分</span>
+            )}
+          </>
+        }
+        extraActions={
+          room.evaluator ? (
+            // 方案 A：一個畫面只有一個主要按鈕（送出）；送出評分是次要按鈕
+            <button
+              type="button"
+              disabled={blocked || !hasStageMessages}
+              onClick={() => send(true)}
+              title="請評分機器人評這個階段的對話"
               style={{
-                padding: "9px 13px",
-                borderRadius: "12px",
+                minHeight: "40px",
+                padding: "0 16px",
+                borderRadius: "8px",
+                border: `1px solid ${A.line}`,
+                backgroundColor: A.card,
+                color: blocked || !hasStageMessages ? A.faint : A.ink,
                 fontSize: "13px",
-                lineHeight: 1.7,
-                whiteSpace: "pre-wrap",
-                color: m.role === "student" ? A.onPrimary : A.ink,
-                backgroundColor: m.role === "student" ? A.primary : m.routed_by === "evaluate" ? A.warnSoft : A.page,
-                border: m.role === "student" ? "none" : `1px solid ${m.routed_by === "evaluate" ? A.warnLine : A.line}`,
+                fontWeight: 500,
+                cursor: blocked || !hasStageMessages ? "not-allowed" : "pointer",
+                whiteSpace: "nowrap",
               }}
             >
-              {m.attachment && (
-                <div style={{ fontSize: "12px", marginBottom: "4px", opacity: 0.9 }}>
-                  📎 {m.attachment.name}
-                  {typeof m.attachment.chars === "number" ? `（${m.attachment.chars.toLocaleString()} 字）` : ""}
-                </div>
-              )}
-              {m.content}
-              {m.sources && m.sources.length > 0 && (
-                <div style={{ fontSize: "12px", color: A.muted, marginTop: "6px" }}>參考教材：{m.sources.join("、")}</div>
-              )}
-            </div>
-          </div>
-          </div>
-        ))}
-        {showCurrentIntro && <StageDivider stage={currentStage} showIntro />}
-        {busy && <p style={{ margin: 0, fontSize: "12px", color: A.muted }}>{busy}</p>}
-      </div>
-
-      {warning && <div style={{ padding: "8px 12px", borderRadius: "6px", fontSize: "13px", color: A.ink, backgroundColor: A.badSoft, borderLeft: `3px solid ${A.bad}` }}>{warning}</div>}
-
-      <textarea
-        value={text}
-        maxLength={MAX_CHARS}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            if (!blocked) send(false);
-          }
-        }}
-        placeholder="輸入訊息，Enter 送出、Shift+Enter 換行。請勿輸入真實姓名、電話、身分證字號等個資"
-        style={{ width: "100%", height: "80px", boxSizing: "border-box", padding: "10px 12px", borderRadius: "8px", border: `1px solid ${A.line}`, backgroundColor: A.input, color: A.ink, fontSize: "14px", lineHeight: 1.6, resize: "vertical", outline: "none", fontFamily: "inherit" }}
-      />
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-        <span style={{ fontSize: "12px", color: A.muted }}>{disabledReason ?? `${text.length} / ${MAX_CHARS}・每則訊息扣一次今日次數`}</span>
-        <span style={{ display: "flex", gap: "8px" }}>
-          {room.evaluator && (
-            <button type="button" disabled={blocked || messages.length === 0} onClick={() => send(true)} style={btn(blocked || messages.length === 0, false)}>
               送出評分
             </button>
-          )}
-          <button type="button" disabled={blocked || !text.trim()} onClick={() => send(false)} style={btn(blocked || !text.trim(), true)}>
-            送出訊息
-          </button>
-        </span>
-      </div>
-    </div>
+          ) : undefined
+        }
+        footnote={footnote ?? `${text.length} / ${MAX_CHARS}・每則訊息扣一次今日次數`}
+      />
+    </>
   );
 }
 
@@ -270,30 +345,3 @@ function StageDivider({ stage, showIntro = false }: { stage?: ChatStage; showInt
   );
 }
 
-function chip(evaluator: boolean): React.CSSProperties {
-  return {
-    padding: "3px 12px",
-    fontSize: "12px",
-    borderRadius: "9999px",
-    border: `1px solid ${A.line}`,
-    backgroundColor: A.card,
-    color: evaluator ? A.warn : A.primary,
-    cursor: "pointer",
-  };
-}
-
-// 方案 A：一個畫面只有一個主要按鈕（送出訊息）；送出評分是次要按鈕
-function btn(disabled: boolean, primary: boolean): React.CSSProperties {
-  return {
-    padding: "9px 18px",
-    minHeight: "40px",
-    borderRadius: "8px",
-    border: primary ? "none" : `1px solid ${A.line}`,
-    backgroundColor: primary ? (disabled ? A.faint : A.primary) : A.card,
-    color: primary ? A.onPrimary : disabled ? A.faint : A.ink,
-    fontSize: "13px",
-    fontWeight: primary ? 700 : 500,
-    cursor: disabled ? "not-allowed" : "pointer",
-    whiteSpace: "nowrap",
-  };
-}

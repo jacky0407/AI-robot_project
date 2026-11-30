@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, apiFetch } from "@/utils/api";
-import { A } from "../../theme";
+import { A, TITLE_FONT } from "../../theme";
 import ChatRoom, { type ChatMessage, type ChatRoomInfo, type ChatStage } from "./ChatRoom";
 
 type Stage = ChatStage & {
@@ -34,6 +34,7 @@ export default function ModuleChatRoom({
   stepId,
   sessionId,
   disabledReason,
+  footnote,
   refreshKey,
   onEvaluationStart,
   onEvaluationEvent,
@@ -45,6 +46,7 @@ export default function ModuleChatRoom({
   stepId: string;
   sessionId: string;
   disabledReason?: string;
+  footnote?: React.ReactNode;
   refreshKey: number;
   onEvaluationStart: () => void;
   onEvaluationEvent: (event: string, data: Record<string, unknown>) => void;
@@ -91,7 +93,11 @@ export default function ModuleChatRoom({
   const required = data.stages.filter((s) => s.is_required).length;
 
   const header = (
-    <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "14px 16px", borderRadius: "6px", backgroundColor: A.card, border: `1px solid ${A.line}` }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px", flexWrap: "wrap" }}>
+        <span style={{ fontFamily: TITLE_FONT, fontSize: "17px", fontWeight: 700 }}>模組聊天室・{data.module_title}</span>
+        <span style={{ fontSize: "12px", color: A.muted }}>每則訊息由一個機器人回答，打 @名稱 可以指定</span>
+      </div>
       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
         {data.stages.map((s) => {
           const current = s.step_id === data.room!.step_id;
@@ -104,7 +110,7 @@ export default function ModuleChatRoom({
               title={s.locked ? `請先通過「${s.locked_by}」` : s.passed ? "已通過，可以回去看或再練習" : undefined}
               style={stageChip(current, s.passed, s.locked)}
             >
-              {s.passed ? "✓ " : s.locked ? "🔒 " : ""}
+              {s.passed ? "✓ " : s.locked ? "未解鎖・" : ""}
               {s.step_order}. {s.step_title}
               {!s.is_required && <span style={{ opacity: 0.7 }}>（選修）</span>}
             </button>
@@ -134,6 +140,7 @@ export default function ModuleChatRoom({
       header={header}
       sessionId={sessionId}
       disabledReason={disabledReason}
+      footnote={footnote}
       onEvaluationStart={onEvaluationStart}
       onEvaluationEvent={onEvaluationEvent}
       onFinished={(evaluated) => {
