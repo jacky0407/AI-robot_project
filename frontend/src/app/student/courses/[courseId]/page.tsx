@@ -7,7 +7,6 @@
 //           GET /api/practice/modules/{id}/progress、learning_modules / step_attempts（Supabase）
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { ApiError, apiFetch } from "@/utils/api";
@@ -110,192 +109,196 @@ export default function CourseOverviewPage() {
   const openStep = (s: Step) =>
     router.push(`/student/modules?course=${encodeURIComponent(courseId)}&step=${encodeURIComponent(s.id)}`);
 
+  // 關卡列表（右欄）：依模組分組；一行一關，行間一條線（UI_STYLE §4）
+  const moduleList = modules.map((m) => {
+    const steps = visibleSteps(m);
+    return (
+      <section key={m.id} style={panel}>
+        <h2 style={{ fontFamily: TITLE_FONT, fontSize: "17px", fontWeight: 700, margin: 0 }}>{m.title}</h2>
+        {m.description && <p style={{ margin: "6px 0 0", fontSize: "14px", color: A.muted, lineHeight: 1.7, whiteSpace: "pre-wrap" }}>{m.description}</p>}
+
+        {steps.length === 0 ? (
+          <p style={{ margin: "14px 0 0", fontSize: "14px", color: A.muted }}>這個模組目前沒有開放的關卡。</p>
+        ) : (
+          <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0 }}>
+            {steps.map((s, i) => {
+              const state = stepState(m, s);
+              const badge = STEP_STATUS[state];
+              const locked = state === "locked";
+              const current = nextUp?.s.id === s.id;
+              const lockedBy = progress[m.id]?.[s.id]?.locked_by;
+              return (
+                <li key={s.id} style={{ borderTop: i === 0 ? "none" : `1px solid ${A.line}` }}>
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => openStep(s)}
+                    className="step-row"
+                    aria-current={current ? "step" : undefined}
+                    title={locked ? `請先通過「${lockedBy}」` : "進入作答"}
+                    style={{
+                      width: "100%",
+                      minHeight: "56px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "14px",
+                      padding: "12px 8px",
+                      border: "none",
+                      color: "inherit",
+                      font: "inherit",
+                      textAlign: "left",
+                      cursor: locked ? "not-allowed" : "pointer",
+                    }}
+                  >
+                    {/* 已通過＝實心綠圈＋✓、目前＝綠框、鎖住＝暖灰圈 */}
+                    <span
+                      aria-hidden
+                      style={{
+                        flexShrink: 0,
+                        width: "30px",
+                        height: "30px",
+                        boxSizing: "border-box",
+                        borderRadius: "9999px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: "13px",
+                        fontWeight: 700,
+                        fontVariantNumeric: "tabular-nums",
+                        color: state === "passed" ? A.onPrimary : current ? A.primary : A.muted,
+                        backgroundColor: state === "passed" ? A.primary : locked ? A.line : A.card,
+                        border: state === "passed" ? "none" : `2px solid ${current ? A.primary : A.faint}`,
+                      }}
+                    >
+                      {state === "passed" ? "✓" : s.step_order}
+                    </span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontSize: "14px", fontWeight: 700, color: locked ? A.muted : A.ink }}>{s.step_title}</span>
+                      <span style={{ display: "block", fontSize: "12px", color: A.muted, marginTop: "2px", lineHeight: 1.6 }}>
+                        {locked
+                          ? `先通過「${lockedBy}」才會解鎖`
+                          : [s.ai_tools?.target_competency && `練習能力：${s.ai_tools.target_competency}`, s.pass_score != null && `通過標準 ${s.pass_score} 分`]
+                              .filter(Boolean)
+                              .join("・") || " "}
+                      </span>
+                    </span>
+                    <span
+                      style={{
+                        flexShrink: 0,
+                        fontSize: "12px",
+                        fontWeight: 700,
+                        padding: "2px 9px",
+                        borderRadius: "9999px",
+                        whiteSpace: "nowrap",
+                        color: badge.color,
+                        backgroundColor: badge.bg,
+                        border: badge.bg === A.page ? `1px solid ${A.line}` : "none",
+                      }}
+                    >
+                      {badge.text}
+                    </span>
+                    {!locked && <span className="step-go" style={{ flexShrink: 0, fontSize: "13px", fontWeight: 700, color: A.primary }}>作答 →</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
+    );
+  });
+
+  // 左欄：課程簡介＋嫩芽成長＋繼續練習（固定不動）
+  const intro = course && (
+    <section style={{ ...panel, padding: "28px" }}>
+      <h1 style={{ fontFamily: TITLE_FONT, fontSize: "26px", fontWeight: 700, margin: 0, lineHeight: 1.4 }}>{course.course_name || "（未命名課程）"}</h1>
+      <p style={{ margin: "12px 0 0", fontSize: "15px", lineHeight: 1.9, color: course.description ? A.ink2 : A.muted, whiteSpace: "pre-wrap" }}>
+        {course.description || "老師還沒有填寫課程簡介。"}
+      </p>
+      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "14px" }}>
+        {course.access_until && <Tag>可用到 {course.access_until}</Tag>}
+        {course.plan === "free" && <Tag>每天可作答 {course.daily_quota} 次</Tag>}
+        {course.plan === "self_key" && <Tag>使用自己的金鑰</Tag>}
+        {!course.plan && <Tag>不限練習次數</Tag>}
+      </div>
+
+      {/* 嫩芽成長＋進度：一句話說明還差幾關 */}
+      {allSteps.length > 0 && (
+        <div style={{ marginTop: "24px", paddingTop: "24px", borderTop: `1px solid ${A.line}`, display: "flex", gap: "20px", alignItems: "center", flexWrap: "wrap" }}>
+          <Sprout stage={sproutStage(passedCount, allSteps.length)} size={112} />
+          <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+            <div style={{ fontSize: "12px", color: A.muted }}>完成進度</div>
+            <div style={{ fontFamily: TITLE_FONT, fontSize: "26px", fontWeight: 700, margin: "0 0 6px", fontVariantNumeric: "tabular-nums" }}>
+              {passedCount} <span style={{ fontFamily: BODY_FONT, fontSize: "14px", color: A.muted, fontWeight: 400 }}>/ {allSteps.length} 關</span>
+            </div>
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={allSteps.length}
+              aria-valuenow={passedCount}
+              aria-label="已通過關卡"
+              style={{ height: "8px", borderRadius: "9999px", backgroundColor: A.line, overflow: "hidden" }}
+            >
+              <div style={{ width: `${(passedCount / allSteps.length) * 100}%`, height: "100%", borderRadius: "9999px", backgroundColor: A.brand }} />
+            </div>
+            <p style={{ margin: "8px 0 0", fontSize: "14px", color: A.ink2 }}>{sproutCaption(passedCount, allSteps.length)}</p>
+            {nextUp && (
+              <button onClick={() => openStep(nextUp.s)} style={{ ...BTN_PRIMARY, marginTop: "14px", minHeight: "44px", padding: "0 22px" }}>
+                {passedCount === 0 && !statusByStep[nextUp.s.id] ? "開始第一關" : "繼續練習"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
+    // 整頁高度固定成一個畫面：左欄課程簡介不動，右欄關卡列表自己捲動；手機改成上下排、整頁捲動
+    <div className="ov-page" style={{ backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
       <StudentHeader />
 
-      <main style={{ maxWidth: "960px", margin: "24px auto", padding: "0 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
-        <Link href="/student/courses" style={{ alignSelf: "flex-start", fontSize: "14px", color: A.primary, textDecoration: "none" }}>
-          ← 我的課程
-        </Link>
+      {loading && <p style={{ margin: "28px 20px", fontSize: "14px", color: A.muted }}>載入課程中…</p>}
 
-        {loading && <p style={{ fontSize: "14px", color: A.muted }}>載入課程中…</p>}
-
-        {/* 課程簡介 */}
-        {!loading && course && (
-          <section style={panel}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "20px", flexWrap: "wrap" }}>
-              <div style={{ minWidth: 0, flex: "1 1 360px" }}>
-                <h1 style={{ fontFamily: TITLE_FONT, fontSize: "26px", fontWeight: 700, margin: 0, lineHeight: 1.4 }}>
-                  {course.course_name || "（未命名課程）"}
-                </h1>
-                <p style={{ margin: "10px 0 0", fontSize: "14px", lineHeight: 1.8, color: course.description ? A.ink2 : A.muted, whiteSpace: "pre-wrap" }}>
-                  {course.description || "老師還沒有填寫課程簡介。"}
-                </p>
-                <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "12px" }}>
-                  {course.access_until && <Tag>可用到 {course.access_until}</Tag>}
-                  {course.plan === "free" && <Tag>每天可作答 {course.daily_quota} 次</Tag>}
-                  {course.plan === "self_key" && <Tag>使用自己的金鑰</Tag>}
-                  {!course.plan && <Tag>不限練習次數</Tag>}
-                </div>
-              </div>
-
-              {/* 嫩芽成長＋進度：一句話說明還差幾關 */}
-              {allSteps.length > 0 && (
-                <div className="ov-progress" style={{ flex: "0 1 300px", display: "flex", gap: "14px", alignItems: "center" }}>
-                  <Sprout stage={sproutStage(passedCount, allSteps.length)} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: "12px", color: A.muted }}>完成進度</div>
-                    <div style={{ fontFamily: TITLE_FONT, fontSize: "26px", fontWeight: 700, margin: "0 0 6px", fontVariantNumeric: "tabular-nums" }}>
-                      {passedCount} <span style={{ fontFamily: BODY_FONT, fontSize: "14px", color: A.muted, fontWeight: 400 }}>/ {allSteps.length} 關</span>
-                    </div>
-                    <div
-                      role="progressbar"
-                      aria-valuemin={0}
-                      aria-valuemax={allSteps.length}
-                      aria-valuenow={passedCount}
-                      aria-label="已通過關卡"
-                      style={{ height: "8px", borderRadius: "9999px", backgroundColor: A.line, overflow: "hidden" }}
-                    >
-                      <div style={{ width: `${(passedCount / allSteps.length) * 100}%`, height: "100%", borderRadius: "9999px", backgroundColor: A.brand }} />
-                    </div>
-                    <p style={{ margin: "8px 0 0", fontSize: "13px", color: A.ink2 }}>{sproutCaption(passedCount, allSteps.length)}</p>
-                    {nextUp && (
-                      <button onClick={() => openStep(nextUp.s)} style={{ ...BTN_PRIMARY, marginTop: "12px", minHeight: "40px" }}>
-                        {passedCount === 0 && !statusByStep[nextUp.s.id] ? "開始第一關" : "繼續練習"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-
-        {!loading && errorMsg && (
-          <section style={{ ...panel, borderLeft: `3px solid ${A.warn}`, backgroundColor: A.warnSoft }}>
-            <p style={{ margin: 0, fontSize: "14px", color: A.ink, lineHeight: 1.7 }}>{errorMsg}</p>
-            <button onClick={() => router.push("/student/courses")} style={{ ...BTN_PRIMARY, marginTop: "14px" }}>
-              回到我的課程
-            </button>
-          </section>
-        )}
-
-        {/* 關卡列表：依模組分組；一行一關，行間一條線（UI_STYLE §4） */}
-        {!loading &&
-          !errorMsg &&
-          modules.map((m) => {
-            const steps = visibleSteps(m);
-            return (
-              <section key={m.id} style={panel}>
-                <h2 style={{ fontFamily: TITLE_FONT, fontSize: "17px", fontWeight: 700, margin: 0 }}>{m.title}</h2>
-                {m.description && (
-                  <p style={{ margin: "6px 0 0", fontSize: "14px", color: A.muted, lineHeight: 1.7, whiteSpace: "pre-wrap" }}>{m.description}</p>
-                )}
-
-                {steps.length === 0 ? (
-                  <p style={{ margin: "14px 0 0", fontSize: "14px", color: A.muted }}>這個模組目前沒有開放的關卡。</p>
-                ) : (
-                  <ol style={{ listStyle: "none", margin: "12px 0 0", padding: 0 }}>
-                    {steps.map((s, i) => {
-                      const state = stepState(m, s);
-                      const badge = STEP_STATUS[state];
-                      const locked = state === "locked";
-                      const current = nextUp?.s.id === s.id;
-                      const lockedBy = progress[m.id]?.[s.id]?.locked_by;
-                      return (
-                        <li key={s.id} style={{ borderTop: i === 0 ? "none" : `1px solid ${A.line}` }}>
-                          <button
-                            type="button"
-                            disabled={locked}
-                            onClick={() => openStep(s)}
-                            className="step-row"
-                            aria-current={current ? "step" : undefined}
-                            title={locked ? `請先通過「${lockedBy}」` : "進入作答"}
-                            style={{
-                              width: "100%",
-                              minHeight: "56px",
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "14px",
-                              padding: "12px 8px",
-                              borderRadius: "6px",
-                              border: "none",
-                              backgroundColor: "transparent",
-                              color: "inherit",
-                              font: "inherit",
-                              textAlign: "left",
-                              cursor: locked ? "not-allowed" : "pointer",
-                            }}
-                          >
-                            {/* 已通過＝實心綠圈＋✓、目前＝綠框、鎖住＝暖灰圈 */}
-                            <span
-                              aria-hidden
-                              style={{
-                                flexShrink: 0,
-                                width: "30px",
-                                height: "30px",
-                                boxSizing: "border-box",
-                                borderRadius: "9999px",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                fontSize: "13px",
-                                fontWeight: 700,
-                                fontVariantNumeric: "tabular-nums",
-                                color: state === "passed" ? A.onPrimary : current ? A.primary : A.muted,
-                                backgroundColor: state === "passed" ? A.primary : locked ? A.line : A.card,
-                                border: state === "passed" ? "none" : `2px solid ${current ? A.primary : A.faint}`,
-                              }}
-                            >
-                              {state === "passed" ? "✓" : s.step_order}
-                            </span>
-                            <span style={{ flex: 1, minWidth: 0 }}>
-                              <span style={{ display: "block", fontSize: "14px", fontWeight: 700, color: locked ? A.muted : A.ink }}>{s.step_title}</span>
-                              <span style={{ display: "block", fontSize: "12px", color: A.muted, marginTop: "2px", lineHeight: 1.6 }}>
-                                {locked
-                                  ? `先通過「${lockedBy}」才會解鎖`
-                                  : [
-                                      s.ai_tools?.target_competency && `練習能力：${s.ai_tools.target_competency}`,
-                                      s.pass_score != null && `通過標準 ${s.pass_score} 分`,
-                                    ]
-                                      .filter(Boolean)
-                                      .join("・") || " "}
-                              </span>
-                            </span>
-                            <span
-                              style={{
-                                flexShrink: 0,
-                                fontSize: "12px",
-                                fontWeight: 700,
-                                padding: "2px 9px",
-                                borderRadius: "9999px",
-                                whiteSpace: "nowrap",
-                                color: badge.color,
-                                backgroundColor: badge.bg,
-                                border: badge.bg === A.page ? `1px solid ${A.line}` : "none",
-                              }}
-                            >
-                              {badge.text}
-                            </span>
-                            {!locked && <span className="step-go" style={{ flexShrink: 0, fontSize: "13px", fontWeight: 700, color: A.primary }}>作答 →</span>}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                )}
+      {!loading && (
+        <main className="ov-main">
+          <div className="ov-left">
+            {intro}
+            {errorMsg && (
+              <section style={{ ...panel, marginTop: course ? "16px" : 0, borderLeft: `3px solid ${A.warn}`, backgroundColor: A.warnSoft }}>
+                <p style={{ margin: 0, fontSize: "14px", color: A.ink, lineHeight: 1.7 }}>{errorMsg}</p>
+                <button onClick={() => router.push("/student/courses")} style={{ ...BTN_PRIMARY, marginTop: "14px" }}>
+                  回到我的課程
+                </button>
               </section>
-            );
-          })}
-      </main>
+            )}
+          </div>
+          <div className="ov-right">
+            {!errorMsg && (
+              <>
+                <h2 style={{ fontSize: "12px", fontWeight: 700, color: A.muted, margin: "0 0 -4px", letterSpacing: "1px" }}>選擇關卡</h2>
+                {moduleList}
+              </>
+            )}
+          </div>
+        </main>
+      )}
 
       <style>{`
-        .step-row { transition: background-color 0.15s; }
-        .step-row:not(:disabled):hover { background-color: ${A.primarySoft} !important; }
-        /* 手機：進度區塊佔滿一列，關卡列拿掉「作答 →」讓標題有空間 */
+        .ov-page { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+        .ov-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+        .ov-left { overflow-y: auto; padding: 24px; border-right: 1px solid ${A.line}; }
+        .ov-right { overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+        .step-row { background-color: transparent; border-radius: 6px; transition: background-color 0.15s; }
+        .step-row:not(:disabled):hover { background-color: ${A.hover}; }
+        /* 窄畫面：上下排，整頁捲動；手機拿掉「作答 →」讓標題有空間 */
+        @media (max-width: 900px) {
+          .ov-page { height: auto; min-height: 100dvh; overflow: visible; }
+          .ov-main { display: block; }
+          .ov-left { overflow: visible; padding: 20px 16px 0; border-right: none; }
+          .ov-right { overflow: visible; padding: 20px 16px 28px; }
+        }
         @media (max-width: 640px) {
-          .ov-progress { flex: 1 1 100% !important; }
           .step-go { display: none; }
         }
       `}</style>
