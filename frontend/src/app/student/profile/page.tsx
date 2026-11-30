@@ -13,10 +13,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { ApiError, apiFetch } from "@/utils/api";
-import StudentModeTabs from "../StudentModeTabs";
+import StudentHeader from "../StudentHeader";
 
 type Profile = {
   full_name: string | null;
@@ -100,7 +99,6 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export default function StudentProfilePage() {
-  const router = useRouter();
   const [supabase] = useState(() => createClient());
 
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -219,24 +217,13 @@ export default function StudentProfilePage() {
     }
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    router.push("/");
-    router.refresh();
-  };
-
   const keyUnavailable = keyState === "unavailable";
   const keyStatus = keyState && typeof keyState === "object" && "has_key" in keyState ? keyState : null;
   const keyError = keyState && typeof keyState === "object" && "error" in keyState ? keyState.error : "";
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif", colorScheme: "dark" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "14px 28px", borderBottom: "1px solid rgba(255,255,255,0.1)", backgroundColor: "#1e293b", flexWrap: "wrap" }}>
-        <StudentModeTabs />
-        <button onClick={handleSignOut} style={{ ...ghostBtn, padding: "6px 12px", fontSize: "12px" }}>
-          登出
-        </button>
-      </header>
+      <StudentHeader />
 
       <main style={{ maxWidth: "720px", margin: "28px auto", padding: "0 20px", display: "flex", flexDirection: "column", gap: "20px" }}>
         <div>

@@ -5,11 +5,9 @@
 // 核准後可以做模組裡所有開放的關卡；以前申請的機器人照常有效到原本的到期日，顯示在申請紀錄裡
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/utils/supabase/client";
 import { ApiError, apiFetch } from "@/utils/api";
-import StudentModeTabs from "../StudentModeTabs";
+import StudentHeader from "../StudentHeader";
 
 type Module = { id: string; title: string; description: string | null; domain: string | null; step_count: number };
 
@@ -56,7 +54,6 @@ function currentStatusFor(moduleId: string, requests: ToolRequest[]): ToolReques
 
 export default function StudentExplorePage() {
   const router = useRouter();
-  const [supabase] = useState(() => createClient());
 
   const [modules, setModules] = useState<Module[] | null>(null);
   const [requests, setRequests] = useState<ToolRequest[]>([]);
@@ -109,41 +106,11 @@ export default function StudentExplorePage() {
     }
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    router.push("/");
-    router.refresh();
-  };
-
   const hasApproved = requests.some((r) => r.status === "approved");
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif" }}>
-      <header
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: "16px",
-          padding: "14px 28px",
-          borderBottom: "1px solid rgba(255,255,255,0.1)",
-          backgroundColor: "#1e293b",
-          flexWrap: "wrap",
-        }}
-      >
-        <StudentModeTabs />
-        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-          <Link href="/student/profile" style={{ fontSize: "12px", color: "#cbd5e1", textDecoration: "none" }}>
-            個人資料
-          </Link>
-          <button
-            onClick={handleSignOut}
-            style={{ padding: "6px 12px", fontSize: "12px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.2)", background: "none", color: "#cbd5e1", cursor: "pointer" }}
-          >
-            登出
-          </button>
-        </div>
-      </header>
+      <StudentHeader />
 
       <main style={{ maxWidth: "880px", margin: "28px auto", padding: "0 16px", display: "flex", flexDirection: "column", gap: "20px" }}>
         <section style={{ ...card, display: "flex", justifyContent: "space-between", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>

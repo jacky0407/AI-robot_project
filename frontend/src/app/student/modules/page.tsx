@@ -9,7 +9,7 @@ import BotMemoryPanel from "./BotMemoryPanel";
 import ChatRoom, { loadChatRoom, type ChatRoomInfo } from "./ChatRoom";
 import ModuleChatRoom from "./ModuleChatRoom";
 import { A, BODY_FONT, MARK_STYLE, TITLE_FONT } from "../../theme";
-import ThemeToggle from "../../ThemeToggle";
+import StudentHeader from "../StudentHeader";
 import ForwardedPanel from "./ForwardedPanel";
 
 // ─── 步驟與模組型別定義 ───
@@ -395,12 +395,6 @@ function StudentWorkspace() {
     };
   }, [selectedStep, quotaKey]);
 
-  // 登出
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    router.push("/");
-  };
-
   // 2. 分層提示：先顯示還有沒有下一層，學生按下去才真的取用（reveal=true 會記錄使用次數）
   const handleRevealHint = async () => {
     if (!selectedStep) return;
@@ -580,17 +574,18 @@ function StudentWorkspace() {
   return (
     <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
       {/* 頂部導航 */}
-      <header
+      <StudentHeader active={courseId ? "courses" : "explore"} />
+      {/* 作答區標題列：回到課程／自主探索、目前模組 */}
+      <div
         style={{
           display: "flex",
-          justifyContent: "space-between",
           alignItems: "center",
-          padding: "14px 28px",
+          padding: "12px 20px",
           borderBottom: `1px solid ${A.line}`,
           backgroundColor: A.card,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
           <button
             onClick={() => router.push(backHref)}
             style={{
@@ -614,24 +609,7 @@ function StudentWorkspace() {
             </p>
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-          <ThemeToggle />
-          <button
-            onClick={handleSignOut}
-            style={{
-              padding: "6px 14px",
-              borderRadius: "6px",
-              border: `1px solid ${A.line}`,
-              backgroundColor: "transparent",
-              color: A.ink2,
-              fontSize: "12px",
-              cursor: "pointer",
-            }}
-          >
-            登出
-          </button>
-        </div>
-      </header>
+      </div>
 
       {(loading || modules.length === 0) && (
         <div style={{ maxWidth: "640px", margin: "48px auto", padding: "24px", borderRadius: "6px", backgroundColor: A.card, border: `1px solid ${A.line}`, textAlign: "center" }}>
