@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, apiFetch, apiUpload } from "@/utils/api";
+import { A } from "../../../theme";
 
 type Material = { id: string; title: string; source_type: string; char_count: number; chunk_count: number; created_at: string };
 type Chunk = { chunk_index: number; content: string };
@@ -14,8 +15,8 @@ type Chunk = { chunk_index: number; content: string };
 const MAX_CHARS = 200_000;
 const MAX_FILE_MB = 20;
 const SOURCE_LABEL: Record<string, string> = { pdf: "PDF", docx: "Word", pptx: "PowerPoint", text: "文字" };
-const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "#0f172a", color: "#fff", fontSize: "13px", outline: "none" };
-const smallBtn: React.CSSProperties = { padding: "4px 10px", fontSize: "12px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "transparent", color: "#cbd5e1", cursor: "pointer" };
+const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: "6px", border: `1px solid ${A.line}`, backgroundColor: A.input, color: A.ink, fontSize: "13px", outline: "none" };
+const smallBtn: React.CSSProperties = { padding: "4px 10px", fontSize: "12px", borderRadius: "6px", border: `1px solid ${A.line}`, backgroundColor: "transparent", color: A.ink2, cursor: "pointer" };
 
 export default function MaterialsTab({ courseId }: { courseId: string }) {
   const [items, setItems] = useState<Material[] | null>(null);
@@ -128,13 +129,13 @@ export default function MaterialsTab({ courseId }: { courseId: string }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-      <p style={{ margin: 0, fontSize: "13px", color: "#cbd5e1", lineHeight: 1.6 }}>
+      <p style={{ margin: 0, fontSize: "13px", color: A.ink2, lineHeight: 1.6 }}>
         這裡的教材給聊天室裡的「學習助教」參考：學生問問題時，助教會先找教材裡相關的段落再回答，並標出引用哪一段；找不到就會說教材裡沒有。
         要讓某個機器人變成學習助教，到「模組管理」的聊天室設定勾選「學習助教」。
       </p>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "14px", borderRadius: "10px", border: "1px dashed rgba(255,255,255,0.2)" }}>
-        <h4 style={{ fontSize: "13px", fontWeight: "bold", margin: 0 }}>加入教材</h4>
+      <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "14px", borderRadius: "10px", border: `1px dashed ${A.line}` }}>
+        <h4 style={{ fontSize: "13px", fontWeight: 700, margin: 0 }}>加入教材</h4>
         <input maxLength={100} placeholder="教材名稱，例如：IEP 撰寫指引" value={title} onChange={(e) => setTitle(e.target.value)} style={input} />
         <textarea rows={8} maxLength={MAX_CHARS} placeholder="貼上教材文字，或在下面選檔案（pdf、docx、pptx 直接上傳；txt、md 會先放進這裡）。請勿包含真實個案的姓名、電話、身分證字號等個資。" value={content} onChange={(e) => setContent(e.target.value)} style={{ ...input, resize: "vertical", lineHeight: 1.6 }} />
         <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
@@ -143,36 +144,36 @@ export default function MaterialsTab({ courseId }: { courseId: string }) {
             disabled={busy}
             accept=".pdf,.docx,.pptx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/markdown"
             onChange={(e) => readFile(e.currentTarget)}
-            style={{ fontSize: "12px", color: "#cbd5e1" }}
+            style={{ fontSize: "12px", color: A.ink2 }}
           />
-          <span style={{ fontSize: "11px", color: "#64748b" }}>{content.length.toLocaleString()} / {MAX_CHARS.toLocaleString()} 字</span>
-          <button type="button" disabled={busy} onClick={add} style={{ ...smallBtn, marginLeft: "auto", backgroundColor: "#16a34a", color: "#fff", border: "none", opacity: busy ? 0.5 : 1 }}>
+          <span style={{ fontSize: "11px", color: A.muted }}>{content.length.toLocaleString()} / {MAX_CHARS.toLocaleString()} 字</span>
+          <button type="button" disabled={busy} onClick={add} style={{ ...smallBtn, marginLeft: "auto", backgroundColor: A.primary, color: A.onPrimary, border: "none", opacity: busy ? 0.5 : 1 }}>
             {busy ? "處理中…" : "加入教材"}
           </button>
         </div>
-        {notice && <p style={{ margin: 0, fontSize: "12px", color: notice.ok ? "#86efac" : "#fca5a5" }}>{notice.text}</p>}
+        {notice && <p style={{ margin: 0, fontSize: "12px", color: notice.ok ? A.primary : A.bad }}>{notice.text}</p>}
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-        <h4 style={{ fontSize: "14px", fontWeight: "bold", margin: 0 }}>這門課的教材（{items?.length ?? 0}）</h4>
-        {items === null && <p style={{ margin: 0, fontSize: "13px", color: "#94a3b8" }}>載入中…</p>}
-        {items?.length === 0 && <p style={{ margin: 0, fontSize: "13px", color: "#94a3b8" }}>還沒有教材。</p>}
+        <h4 style={{ fontSize: "14px", fontWeight: 700, margin: 0 }}>這門課的教材（{items?.length ?? 0}）</h4>
+        {items === null && <p style={{ margin: 0, fontSize: "13px", color: A.muted }}>載入中…</p>}
+        {items?.length === 0 && <p style={{ margin: 0, fontSize: "13px", color: A.muted }}>還沒有教材。</p>}
         {items?.map((m) => (
-          <div key={m.id} style={{ padding: "10px 12px", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.08)", backgroundColor: "rgba(255,255,255,0.03)" }}>
+          <div key={m.id} style={{ padding: "10px 12px", borderRadius: "8px", border: `1px solid ${A.page}`, backgroundColor: A.page }}>
             <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
               <strong style={{ fontSize: "13px" }}>{m.title}</strong>
-              <span style={{ fontSize: "11px", color: "#94a3b8" }}>
+              <span style={{ fontSize: "11px", color: A.muted }}>
                 {SOURCE_LABEL[m.source_type] ?? m.source_type}・{m.char_count.toLocaleString()} 字・{m.chunk_count} 段・{new Date(m.created_at).toLocaleDateString("zh-TW")}
               </span>
               <span style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
                 <button type="button" onClick={() => togglePreview(m)} style={smallBtn}>{preview?.id === m.id ? "收起" : "看切段"}</button>
-                <button type="button" onClick={() => remove(m)} style={{ ...smallBtn, color: "#f87171" }}>刪除</button>
+                <button type="button" onClick={() => remove(m)} style={{ ...smallBtn, color: A.bad }}>刪除</button>
               </span>
             </div>
             {preview?.id === m.id && (
               <ol style={{ margin: "8px 0 0", paddingLeft: "20px", display: "flex", flexDirection: "column", gap: "6px" }}>
                 {preview.chunks.map((c) => (
-                  <li key={c.chunk_index} style={{ fontSize: "12px", color: "#cbd5e1", whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{c.content}</li>
+                  <li key={c.chunk_index} style={{ fontSize: "12px", color: A.ink2, whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{c.content}</li>
                 ))}
               </ol>
             )}

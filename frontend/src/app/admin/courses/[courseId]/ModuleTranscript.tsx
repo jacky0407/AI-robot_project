@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, apiFetch } from "@/utils/api";
+import { A } from "../../../theme";
 
 type Message = {
   id: string;
@@ -42,26 +43,26 @@ export default function ModuleTranscript({ moduleId, userId }: { moduleId: strin
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        style={{ padding: 0, border: "none", background: "none", color: "#cbd5e1", fontSize: "13px", fontWeight: "bold", cursor: "pointer" }}
+        style={{ padding: 0, border: "none", background: "none", color: A.ink2, fontSize: "13px", fontWeight: 700, cursor: "pointer" }}
       >
         {open ? "▾" : "▸"} 模組聊天室的整段對話
       </button>
-      {open && error && <p style={{ fontSize: "12px", color: "#fca5a5" }}>{error}</p>}
-      {open && !messages && !error && <p style={{ fontSize: "12px", color: "#94a3b8" }}>載入中…</p>}
-      {open && messages?.length === 0 && <p style={{ fontSize: "12px", color: "#94a3b8" }}>還沒有對話。</p>}
+      {open && error && <p style={{ fontSize: "12px", color: A.bad }}>{error}</p>}
+      {open && !messages && !error && <p style={{ fontSize: "12px", color: A.muted }}>載入中…</p>}
+      {open && messages?.length === 0 && <p style={{ fontSize: "12px", color: A.muted }}>還沒有對話。</p>}
       {open && messages && messages.length > 0 && (
         <div style={{ marginTop: "8px", display: "flex", flexDirection: "column", gap: "6px" }}>
           {messages.map((m, i) => (
             <div key={m.id ?? i}>
               {m.stage && m.step_id !== messages[i - 1]?.step_id && (
-                <div style={{ margin: "8px 0 4px", fontSize: "11px", color: "#7dd3fc", fontWeight: "bold" }}>{m.stage}</div>
+                <div style={{ margin: "8px 0 4px", fontSize: "11px", color: A.primary, fontWeight: 700 }}>{m.stage}</div>
               )}
-              <p style={{ margin: 0, fontSize: "12px", lineHeight: 1.6, whiteSpace: "pre-wrap", color: m.role === "student" ? "#e2e8f0" : "#94a3b8" }}>
-                <b style={{ color: m.role === "student" ? "#93c5fd" : m.routed_by === "evaluate" ? "#fbbf24" : "#86efac" }}>
+              <p style={{ margin: 0, fontSize: "12px", lineHeight: 1.6, whiteSpace: "pre-wrap", color: m.role === "student" ? A.ink : A.muted }}>
+                <b style={{ color: m.role === "student" ? A.primary : m.routed_by === "evaluate" ? A.warn : A.primary }}>
                   {m.role === "student" ? "學生" : m.bot_name ?? "機器人"}：
                 </b>
                 {m.content}
-                {m.attachment && <span style={{ color: "#94a3b8" }}>（📎 {m.attachment.name}）</span>}
+                {m.attachment && <span style={{ color: A.muted }}>（📎 {m.attachment.name}）</span>}
               </p>
             </div>
           ))}

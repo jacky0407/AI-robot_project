@@ -12,6 +12,7 @@ import Link from 'next/link'
 import { apiFetch } from '@/utils/api'
 import AdminHeader from '../courses/AdminHeader'
 import { input, panel, smallBtn } from '../courses/shared'
+import { A, BODY_FONT, TITLE_FONT } from "../../theme";
 
 // 允許額外欄位（例如教授自訂的 levels），編輯時原樣保留
 interface RubricItem {
@@ -81,21 +82,21 @@ const DEFAULT_RUBRICS: RubricItem[] = [
 const FORM_STRATEGY_KEYS = ['hints', 'max_auto_hints', 'personalize', 'memory']
 
 // 深色主題的表單元件樣式（與課程管理共用 input / panel / smallBtn）
-const select: React.CSSProperties = { ...input, backgroundColor: '#0f172a' }
-const label: React.CSSProperties = { display: 'block', fontSize: '13px', color: '#cbd5e1', marginBottom: '6px' }
-const hint: React.CSSProperties = { margin: 0, fontSize: '12px', color: '#94a3b8', lineHeight: 1.6 }
-const item: React.CSSProperties = { padding: '12px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)', backgroundColor: 'rgba(255,255,255,0.03)' }
-const addBtn: React.CSSProperties = { ...smallBtn, flexShrink: 0, color: '#4ade80', borderColor: 'rgba(74,222,128,0.45)' }
-const removeBtn: React.CSSProperties = { ...smallBtn, flexShrink: 0, padding: '3px 9px', fontSize: '11px', color: '#f87171' }
-const check: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: '#cbd5e1', cursor: 'pointer' }
-const warnBox: React.CSSProperties = { padding: '10px 14px', borderRadius: '8px', fontSize: '13px', lineHeight: 1.6, color: '#fde68a', backgroundColor: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.4)' }
+const select: React.CSSProperties = { ...input, backgroundColor: A.page }
+const label: React.CSSProperties = { display: 'block', fontSize: '13px', color: A.ink2, marginBottom: '6px' }
+const hint: React.CSSProperties = { margin: 0, fontSize: '12px', color: A.muted, lineHeight: 1.6 }
+const item: React.CSSProperties = { padding: '12px', borderRadius: '8px', border: `1px solid ${A.page}`, backgroundColor: A.page }
+const addBtn: React.CSSProperties = { ...smallBtn, flexShrink: 0, color: A.primary, borderColor: A.goodLine }
+const removeBtn: React.CSSProperties = { ...smallBtn, flexShrink: 0, padding: '3px 9px', fontSize: '11px', color: A.bad }
+const check: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: A.ink2, cursor: 'pointer' }
+const warnBox: React.CSSProperties = { padding: '10px 14px', borderRadius: '8px', fontSize: '13px', lineHeight: 1.6, color: A.warn, backgroundColor: A.warnSoft, border: `1px solid ${A.warnLine}` }
 
 // 每一區的標題列：標題、說明、右側按鈕
 function SectionHead({ title, desc, action }: { title: string; desc?: string; action?: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '14px' }}>
       <div>
-        <h2 style={{ fontSize: '15px', fontWeight: 'bold', margin: '0 0 4px' }}>{title}</h2>
+        <h2 style={{ fontFamily: TITLE_FONT, fontSize: '15px', fontWeight: 700, margin: '0 0 4px' }}>{title}</h2>
         {desc && <p style={hint}>{desc}</p>}
       </div>
       {action}
@@ -354,16 +355,16 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
   }
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#0f172a', color: '#f8fafc', fontFamily: 'sans-serif', colorScheme: 'dark' }}>
+    <div style={{ minHeight: '100vh', backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
       <AdminHeader />
 
       <main style={{ maxWidth: '880px', margin: '24px auto', padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <Link href={backUrl} style={{ alignSelf: 'flex-start', fontSize: '13px', color: '#4ade80', textDecoration: 'none' }}>
+        <Link href={backUrl} style={{ alignSelf: 'flex-start', fontSize: '13px', color: A.primary, textDecoration: 'none' }}>
           {courseId ? '← 返回課程管理' : '← 返回機器人列表'}
         </Link>
 
         <div>
-          <h1 style={{ fontSize: '20px', fontWeight: 'bold', margin: '0 0 4px' }}>
+          <h1 style={{ fontFamily: TITLE_FONT, fontSize: '20px', fontWeight: 700, margin: '0 0 4px' }}>
             {editing ? `編輯機器人（目前第 ${initial?.version} 版）` : '建立機器人'}
           </h1>
           <p style={hint}>
@@ -380,7 +381,7 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
         )}
 
         {errorMsg && (
-          <div style={{ padding: '10px 14px', borderRadius: '8px', fontSize: '13px', color: '#fca5a5', backgroundColor: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.4)' }}>
+          <div style={{ padding: '10px 14px', borderRadius: '8px', fontSize: '13px', color: A.bad, backgroundColor: A.badSoft, border: `1px solid ${A.badLine}` }}>
             {errorMsg}
           </div>
         )}
@@ -461,7 +462,7 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
                 ) : undefined
               }
             />
-            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', fontSize: '13px', color: '#cbd5e1' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', fontSize: '13px', color: A.ink2 }}>
               <input type="checkbox" checked={scoringEnabled} onChange={(e) => toggleScoring(e.target.checked)} />
               這個機器人要評分
             </label>
@@ -516,7 +517,7 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
 
             {scoringEnabled && (
             <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '13px', color: '#cbd5e1' }}>評分級距</span>
+              <span style={{ fontSize: '13px', color: A.ink2 }}>評分級距</span>
               <select value={scaleType} onChange={(e) => setScaleType(e.target.value)} style={{ ...select, width: 'auto', minWidth: '220px' }}>
                 {SCALE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
@@ -629,7 +630,7 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
           {/* 機器人記憶 */}
           <section style={panel}>
             <SectionHead title="機器人記憶" desc="讓機器人記得這位學生之前的作答與前面關卡的成果，用在整體回饋與提示。記憶不影響評分，也不會多用 AI 次數。" />
-            <label style={{ ...check, fontWeight: 'bold', color: '#f8fafc' }}>
+            <label style={{ ...check, fontWeight: 700, color: A.ink }}>
               <input type="checkbox" checked={memoryEnabled} onChange={(e) => setMemoryEnabled(e.target.checked)} />
               開啟記憶
             </label>
@@ -671,12 +672,12 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
                       <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                         <span>
                           <b>{m.title}</b>
-                          {!m.is_published && <span style={{ color: '#94a3b8' }}>（未發布）</span>}
-                          <span style={{ marginLeft: '8px', fontSize: '12px', color: checked ? '#86efac' : '#c4b5fd' }}>
+                          {!m.is_published && <span style={{ color: A.muted }}>（未發布）</span>}
+                          <span style={{ marginLeft: '8px', fontSize: '12px', color: checked ? A.primary : A.primary }}>
                             {checked ? '→ 改用新版' : `→ 停在第 ${m.locked_versions.length && !m.follows_latest ? m.locked_versions.join('、') : initial?.version} 版`}
                           </span>
                         </span>
-                        <span style={{ fontSize: '12px', color: '#94a3b8' }}>
+                        <span style={{ fontSize: '12px', color: A.muted }}>
                           {where}
                           {!m.follows_latest && m.locked_versions.length > 0 && `・目前停在第 ${m.locked_versions.join('、')} 版`}
                         </span>
@@ -689,13 +690,13 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
           )}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingBottom: '24px' }}>
-            <Link href={backUrl} style={{ padding: '10px 18px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', color: '#cbd5e1', fontSize: '13px', textDecoration: 'none' }}>
+            <Link href={backUrl} style={{ padding: '10px 18px', borderRadius: '8px', border: `1px solid ${A.line}`, color: A.ink2, fontSize: '13px', textDecoration: 'none' }}>
               取消
             </Link>
             <button
               type="submit"
               disabled={submitting}
-              style={{ padding: '10px 24px', borderRadius: '8px', border: 'none', backgroundColor: '#16a34a', color: '#fff', fontSize: '13px', fontWeight: 'bold', cursor: submitting ? 'not-allowed' : 'pointer', opacity: submitting ? 0.6 : 1 }}
+              style={{ padding: '10px 24px', borderRadius: '8px', border: 'none', backgroundColor: A.primary, color: A.onPrimary, fontSize: '13px', fontWeight: 700, cursor: submitting ? 'not-allowed' : 'pointer', opacity: submitting ? 0.6 : 1 }}
             >
               {submitting ? '儲存中…' : editing ? '儲存為新版本' : '建立並發布機器人'}
             </button>

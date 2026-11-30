@@ -10,6 +10,7 @@ import { useParams } from 'next/navigation'
 import { apiFetch } from '@/utils/api'
 import AdminHeader from '../../../courses/AdminHeader'
 import ToolForm, { type ToolData } from '../../ToolForm'
+import { A, BODY_FONT } from "../../../../theme";
 
 export default function EditToolPage() {
   const params = useParams<{ id: string }>()
@@ -37,13 +38,13 @@ export default function EditToolPage() {
 
   const message = errorMsg || (tool ? '只有建立者或教授可以修改這支機器人。' : '載入中…')
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#0f172a', color: '#f8fafc', fontFamily: 'sans-serif', colorScheme: 'dark' }}>
+    <div style={{ minHeight: '100vh', backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
       <AdminHeader />
       <main style={{ maxWidth: '880px', margin: '24px auto', padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <Link href="/admin/tools" style={{ alignSelf: 'flex-start', fontSize: '13px', color: '#4ade80', textDecoration: 'none' }}>
+        <Link href="/admin/tools" style={{ alignSelf: 'flex-start', fontSize: '13px', color: A.primary, textDecoration: 'none' }}>
           ← 返回機器人列表
         </Link>
-        <p style={{ fontSize: '13px', color: errorMsg || tool ? '#fca5a5' : '#94a3b8' }}>{message}</p>
+        <p style={{ fontSize: '13px', color: errorMsg || tool ? A.bad : A.muted }}>{message}</p>
       </main>
     </div>
   )

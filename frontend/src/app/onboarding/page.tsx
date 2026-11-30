@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { DEFAULT_AFTER_LOGIN, safeNext } from "@/utils/redirect";
 import { APP_NAME, APP_NAME_ZH } from "../brand";
+import { A, BODY_FONT, BTN_PRIMARY, CARD, TITLE_FONT } from "../theme";
+import ThemeToggle from "../ThemeToggle";
 
 // 職業選項（value 會存進 profiles.profession，可自行增減）
 const PROFESSIONS = [
@@ -20,11 +22,11 @@ const inputStyle: React.CSSProperties = {
   boxSizing: "border-box",
   padding: "10px 12px",
   borderRadius: "8px",
-  border: "1px solid rgba(255,255,255,0.2)",
-  backgroundColor: "rgba(255,255,255,0.05)",
-  color: "#fff",
+  border: `1px solid ${A.line}`,
+  backgroundColor: A.input,
+  color: A.ink,
   fontSize: "14px",
-  outline: "none",
+  minHeight: "44px",
 };
 
 // useSearchParams() 必須包在 <Suspense> 裡，否則 next build 預先產生頁面時會失敗
@@ -113,32 +115,35 @@ function OnboardingForm() {
 
   if (!ready) {
     return (
-      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "#0f172a", color: "#94a3b8", fontFamily: "sans-serif" }}>
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: A.page, color: A.muted, fontFamily: BODY_FONT }}>
         載入中...
       </div>
     );
   }
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif", padding: "24px" }}>
-      <div style={{ width: "100%", maxWidth: "420px", backgroundColor: "#1e293b", borderRadius: "24px", border: "1px solid rgba(255,255,255,0.15)", padding: "28px" }}>
-        <span style={{ padding: "4px 12px", fontSize: "12px", borderRadius: "9999px", backgroundColor: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)", color: "#a5b4fc" }}>
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT, padding: "24px" }}>
+      <div style={{ position: "fixed", top: "16px", right: "16px" }}>
+        <ThemeToggle />
+      </div>
+      <div style={{ ...CARD, width: "100%", maxWidth: "440px", padding: "32px 28px" }}>
+        <span style={{ padding: "4px 12px", fontSize: "12px", borderRadius: "9999px", backgroundColor: A.page, border: `1px solid ${A.line}`, color: A.ink2 }}>
           {APP_NAME}・{APP_NAME_ZH}
         </span>
 
-        <h1 style={{ fontSize: "22px", fontWeight: "bold", margin: "16px 0 6px 0" }}>完成註冊</h1>
-        <p style={{ fontSize: "13px", color: "#94a3b8", margin: "0 0 20px 0", lineHeight: 1.6 }}>
-          已使用 <span style={{ color: "#bae6fd" }}>{email}</span> 建立帳號，請補充基本資料並同意相關條款後開始使用。
+        <h1 style={{ fontFamily: TITLE_FONT, fontSize: "26px", fontWeight: 700, margin: "16px 0 6px 0" }}>完成註冊</h1>
+        <p style={{ fontSize: "14px", color: A.muted, margin: "0 0 20px 0", lineHeight: 1.6 }}>
+          已使用 <span style={{ color: A.ink2 }}>{email}</span> 建立帳號，請補充基本資料並同意相關條款後開始使用。
         </p>
 
         {errorMsg && (
-          <div style={{ marginBottom: "16px", padding: "10px 14px", borderRadius: "8px", backgroundColor: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.4)", color: "#fca5a5", fontSize: "13px" }}>
+          <div style={{ marginBottom: "16px", padding: "10px 14px", borderRadius: "6px", backgroundColor: A.badSoft, borderLeft: `3px solid ${A.bad}`, color: A.ink, fontSize: "14px" }}>
             {errorMsg}
           </div>
         )}
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-          <label style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "13px", color: "#cbd5e1" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "14px", color: A.ink2 }}>
             姓名 / 稱呼
             <input
               type="text"
@@ -150,12 +155,12 @@ function OnboardingForm() {
             />
           </label>
 
-          <label style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "13px", color: "#cbd5e1" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: "6px", fontSize: "14px", color: A.ink2 }}>
             職業 / 身分
             <select
               value={profession}
               onChange={(e) => setProfession(e.target.value)}
-              style={{ ...inputStyle, backgroundColor: "#0f172a" }}
+              style={inputStyle}
             >
               {PROFESSIONS.map((p) => (
                 <option key={p.value} value={p.value}>
@@ -165,22 +170,22 @@ function OnboardingForm() {
             </select>
           </label>
 
-          <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontSize: "13px", color: "#cbd5e1", cursor: "pointer" }}>
+          <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontSize: "14px", color: A.ink2, cursor: "pointer" }}>
             <input
               type="checkbox"
               checked={agreeTerms}
               onChange={(e) => setAgreeTerms(e.target.checked)}
-              style={{ marginTop: "3px" }}
+              style={{ marginTop: "3px", accentColor: A.primary }}
             />
             我已閱讀並同意《服務條款》
           </label>
 
-          <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontSize: "13px", color: "#cbd5e1", cursor: "pointer" }}>
+          <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontSize: "14px", color: A.ink2, cursor: "pointer" }}>
             <input
               type="checkbox"
               checked={agreePrivacy}
               onChange={(e) => setAgreePrivacy(e.target.checked)}
-              style={{ marginTop: "3px" }}
+              style={{ marginTop: "3px", accentColor: A.primary }}
             />
             我已閱讀並同意《隱私權政策》
           </label>
@@ -188,7 +193,7 @@ function OnboardingForm() {
           <button
             type="submit"
             disabled={!canSubmit}
-            style={{ marginTop: "6px", padding: "10px", borderRadius: "8px", border: "none", backgroundColor: "#2563eb", color: "#fff", fontWeight: "bold", fontSize: "14px", cursor: canSubmit ? "pointer" : "not-allowed", opacity: canSubmit ? 1 : 0.5 }}
+            style={{ ...BTN_PRIMARY, marginTop: "6px", minHeight: "44px", cursor: canSubmit ? "pointer" : "not-allowed", opacity: canSubmit ? 1 : 0.5 }}
           >
             {submitting ? "處理中..." : "完成註冊並進入系統"}
           </button>
@@ -198,7 +203,7 @@ function OnboardingForm() {
           <button
             type="button"
             onClick={handleSignOut}
-            style={{ background: "none", border: "none", color: "#94a3b8", fontSize: "12px", cursor: "pointer", textDecoration: "underline" }}
+            style={{ background: "none", border: "none", color: A.muted, fontSize: "13px", cursor: "pointer", textDecoration: "underline" }}
           >
             取消並登出
           </button>

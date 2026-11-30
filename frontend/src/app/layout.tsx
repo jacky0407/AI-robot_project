@@ -1,16 +1,22 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Noto_Sans_TC, Noto_Serif_TC } from "next/font/google";
 import "./globals.css";
 import { APP_NAME, APP_NAME_ZH, APP_TITLE } from "./brand";
+import { THEME_INIT_SCRIPT } from "./themeMode";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+// 中文字型檔很大，不預先載入；載入前先用系統的黑體／明體（theme.ts 的退路）
+const sansTC = Noto_Sans_TC({
+  variable: "--font-sans-tc",
+  weight: ["400", "500", "700"],
+  display: "swap",
+  preload: false,
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const serifTC = Noto_Serif_TC({
+  variable: "--font-serif-tc",
+  weight: ["600", "700"],
+  display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -21,10 +27,15 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
+    // data-theme 由下面的小程式在畫面出來前設定，伺服器端不知道，所以關掉這一層的 hydration 警告
     <html
       lang="zh-Hant"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${sansTC.variable} ${serifTC.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

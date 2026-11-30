@@ -169,13 +169,13 @@ export default function ChatRoom({
           </button>
         )}
         {room.evaluator_chats && (
-          <span style={{ fontSize: "11px", color: "#6b6255", alignSelf: "center" }}>這個階段直接打字就會由 {room.evaluator?.name} 回覆；@ 它代表送出評分</span>
+          <span style={{ fontSize: "11px", color: A.muted, alignSelf: "center" }}>這個階段直接打字就會由 {room.evaluator?.name} 回覆；@ 它代表送出評分</span>
         )}
       </div>
 
       <div ref={listRef} style={{ height: "420px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px", padding: "4px 2px" }}>
         {messages.length === 0 && !showCurrentIntro && (
-          <p style={{ margin: "auto", textAlign: "center", fontSize: "13px", color: "#7a6f60" }}>
+          <p style={{ margin: "auto", textAlign: "center", fontSize: "13px", color: A.muted }}>
             還沒有對話。先打個招呼，或用 @ 找特定的機器人。
             <br />
             聊天室裡有：{everyone.join("、") || "（老師還沒設定機器人）"}
@@ -198,9 +198,9 @@ export default function ChatRoom({
                 fontSize: "13px",
                 lineHeight: 1.7,
                 whiteSpace: "pre-wrap",
-                color: m.role === "student" ? "#fff" : A.ink,
+                color: m.role === "student" ? A.onPrimary : A.ink,
                 backgroundColor: m.role === "student" ? A.primary : m.routed_by === "evaluate" ? A.warnSoft : A.page,
-                border: m.role === "student" ? "none" : `1px solid ${m.routed_by === "evaluate" ? "#e3cf9f" : A.line}`,
+                border: m.role === "student" ? "none" : `1px solid ${m.routed_by === "evaluate" ? A.warnLine : A.line}`,
               }}
             >
               {m.attachment && (
@@ -290,7 +290,7 @@ function btn(disabled: boolean, primary: boolean): React.CSSProperties {
     borderRadius: "8px",
     border: primary ? "none" : `1px solid ${A.line}`,
     backgroundColor: primary ? (disabled ? A.faint : A.primary) : A.card,
-    color: primary ? "#fff" : disabled ? A.faint : A.ink,
+    color: primary ? A.onPrimary : disabled ? A.faint : A.ink,
     fontSize: "13px",
     fontWeight: primary ? 700 : 500,
     cursor: disabled ? "not-allowed" : "pointer",

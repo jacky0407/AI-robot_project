@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import AdminHeader from "../courses/AdminHeader";
 import { errorText, input, panel, pill, smallBtn } from "../courses/shared";
 import { apiFetch } from "@/utils/api";
+import { A, BODY_FONT, TITLE_FONT } from "../../theme";
 
 type AuditLog = {
   id: string;
@@ -85,20 +86,20 @@ export default function AuditLogPage() {
   }, [load]);
 
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif", colorScheme: "dark" }}>
+    <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
       <AdminHeader />
       <main style={{ maxWidth: "1100px", margin: "24px auto", padding: "0 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
         <div>
-          <h1 style={{ fontSize: "20px", fontWeight: "bold", margin: "0 0 4px" }}>操作紀錄</h1>
-          <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>
+          <h1 style={{ fontFamily: TITLE_FONT, fontSize: "20px", fontWeight: 700, margin: "0 0 4px" }}>操作紀錄</h1>
+          <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>
             教授與助理在後台的操作都會留下紀錄，只能新增、不能修改或刪除。只有教授看得到這一頁。
           </p>
         </div>
 
         <section style={{ ...panel, display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "flex-end" }}>
-          <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", color: "#94a3b8", flex: "1 1 220px" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", color: A.muted, flex: "1 1 220px" }}>
             操作
-            <select value={filters.action} onChange={(e) => setFilters({ ...filters, action: e.target.value })} style={{ ...input, backgroundColor: "#0f172a" }}>
+            <select value={filters.action} onChange={(e) => setFilters({ ...filters, action: e.target.value })} style={{ ...input, backgroundColor: A.page }}>
               <option value="">全部</option>
               <optgroup label="依對象">
                 {GROUPS.map((g) => (
@@ -112,11 +113,11 @@ export default function AuditLogPage() {
               </optgroup>
             </select>
           </label>
-          <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", color: "#94a3b8" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", color: A.muted }}>
             從
             <input type="date" value={filters.dateFrom} onChange={(e) => setFilters({ ...filters, dateFrom: e.target.value })} style={input} />
           </label>
-          <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", color: "#94a3b8" }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "12px", color: A.muted }}>
             到
             <input type="date" value={filters.dateTo} onChange={(e) => setFilters({ ...filters, dateTo: e.target.value })} style={input} />
           </label>
@@ -127,28 +128,28 @@ export default function AuditLogPage() {
           )}
         </section>
 
-        {errorMsg && <p style={{ fontSize: "13px", color: "#fca5a5", margin: 0 }}>{errorMsg}</p>}
-        {logs === null && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>載入中…</p>}
-        {logs?.length === 0 && !errorMsg && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>沒有符合的紀錄。</p>}
+        {errorMsg && <p style={{ fontSize: "13px", color: A.bad, margin: 0 }}>{errorMsg}</p>}
+        {logs === null && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>載入中…</p>}
+        {logs?.length === 0 && !errorMsg && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>沒有符合的紀錄。</p>}
 
         {logs && logs.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
             {logs.map((l) => {
               const summary = summarize(l.detail);
               return (
-                <div key={l.id} style={{ padding: "10px 12px", borderRadius: "8px", backgroundColor: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)", fontSize: "13px" }}>
+                <div key={l.id} style={{ padding: "10px 12px", borderRadius: "8px", backgroundColor: A.page, border: `1px solid ${A.page}`, fontSize: "13px" }}>
                   <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                    <span style={{ color: "#94a3b8", fontSize: "12px", minWidth: "150px" }}>{fmtTime(l.created_at)}</span>
+                    <span style={{ color: A.muted, fontSize: "12px", minWidth: "150px" }}>{fmtTime(l.created_at)}</span>
                     <b>{l.actor_name}</b>
-                    {l.actor_role && <span style={pill("#94a3b8", "rgba(255,255,255,0.08)")}>{ROLE_LABEL[l.actor_role] ?? l.actor_role}</span>}
-                    <span style={pill("#4ade80", "rgba(34,197,94,0.15)")}>{l.action_label}</span>
+                    {l.actor_role && <span style={pill(A.muted, A.page)}>{ROLE_LABEL[l.actor_role] ?? l.actor_role}</span>}
+                    <span style={pill(A.primary, A.primarySoft)}>{l.action_label}</span>
                     {l.target_id && (
-                      <span style={{ fontSize: "11px", color: "#64748b" }}>
+                      <span style={{ fontSize: "11px", color: A.muted }}>
                         {l.target_type}：{l.target_id}
                       </span>
                     )}
                   </div>
-                  {summary && <div style={{ marginTop: "4px", fontSize: "12px", color: "#94a3b8", wordBreak: "break-all" }}>{summary}</div>}
+                  {summary && <div style={{ marginTop: "4px", fontSize: "12px", color: A.muted, wordBreak: "break-all" }}>{summary}</div>}
                 </div>
               );
             })}

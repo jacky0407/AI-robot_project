@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { apiFetch } from "@/utils/api";
 import { type Course, type InviteCode, type InvitePlan, errorText, input, planLabel, smallBtn, todayLocal } from "../shared";
+import { A, TITLE_FONT } from "../../../theme";
 
 type CodeForm = { plan: InvitePlan; access_until: string; daily_quota: string };
 const NEW_FORM: CodeForm = { plan: "free", access_until: "", daily_quota: "10" };
@@ -113,19 +114,19 @@ export default function InviteCodesTab({
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", marginBottom: "16px" }}>
         <div>
-          <h2 style={{ fontSize: "16px", fontWeight: "bold", margin: "0 0 4px" }}>邀請碼清單</h2>
-          <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>學生輸入邀請碼加入課程。每組碼可以設定不同的可用日期與每日次數。</p>
+          <h2 style={{ fontFamily: TITLE_FONT, fontSize: "16px", fontWeight: 700, margin: "0 0 4px" }}>邀請碼清單</h2>
+          <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>學生輸入邀請碼加入課程。每組碼可以設定不同的可用日期與每日次數。</p>
         </div>
         {!form && !course.is_archived && (
-          <button onClick={() => { setMsg(""); setForm(NEW_FORM); }} style={{ ...smallBtn, flexShrink: 0, padding: "7px 14px", backgroundColor: "#16a34a", color: "#fff", border: "none", fontWeight: "bold" }}>
+          <button onClick={() => { setMsg(""); setForm(NEW_FORM); }} style={{ ...smallBtn, flexShrink: 0, padding: "7px 14px", backgroundColor: A.primary, color: A.onPrimary, border: "none", fontWeight: 700 }}>
             ＋ 產生邀請碼
           </button>
         )}
       </div>
 
       {form && (
-        <form onSubmit={create} style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", fontSize: "12px", padding: "12px", marginBottom: "14px", borderRadius: "8px", border: "1px dashed rgba(74,222,128,0.45)" }}>
-          <select value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value as InvitePlan })} style={{ ...input, width: "auto", backgroundColor: "#0f172a" }}>
+        <form onSubmit={create} style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", fontSize: "12px", padding: "12px", marginBottom: "14px", borderRadius: "8px", border: `1px dashed ${A.goodLine}` }}>
+          <select value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value as InvitePlan })} style={{ ...input, width: "auto", backgroundColor: A.page }}>
             <option value="free">免費（平台金鑰）</option>
             <option value="self_key">自備金鑰（學生自己的 Gemini）</option>
           </select>
@@ -140,7 +141,7 @@ export default function InviteCodesTab({
             可用到
             <input type="date" required min={todayLocal()} value={form.access_until} onChange={(e) => setForm({ ...form, access_until: e.target.value })} style={{ ...input, width: "auto" }} />
           </label>
-          <button type="submit" disabled={busy === "new"} style={{ ...smallBtn, backgroundColor: "#16a34a", color: "#fff", border: "none" }}>
+          <button type="submit" disabled={busy === "new"} style={{ ...smallBtn, backgroundColor: A.primary, color: A.onPrimary, border: "none" }}>
             {busy === "new" ? "產生中…" : "產生"}
           </button>
           <button type="button" onClick={() => setForm(null)} style={smallBtn}>
@@ -149,17 +150,17 @@ export default function InviteCodesTab({
         </form>
       )}
 
-      {msg && <p style={{ margin: "0 0 12px", fontSize: "12px", color: /失敗/.test(msg) ? "#fca5a5" : "#86efac" }}>{msg}</p>}
+      {msg && <p style={{ margin: "0 0 12px", fontSize: "12px", color: /失敗/.test(msg) ? A.bad : A.primary }}>{msg}</p>}
 
       {course.invite_codes.length === 0 ? (
-        <p style={{ margin: 0, fontSize: "13px", color: "#fbbf24" }}>還沒有邀請碼，學生無法加入這門課。</p>
+        <p style={{ margin: 0, fontSize: "13px", color: A.warn }}>還沒有邀請碼，學生無法加入這門課。</p>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
           {course.invite_codes.map((code) => {
             const dimmed = !code.is_active || code.expired;
             return (
-              <div key={code.id} style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", fontSize: "12px", padding: "10px 12px", borderRadius: "8px", backgroundColor: "rgba(255,255,255,0.04)", opacity: dimmed ? 0.6 : 1 }}>
-                <code style={{ fontSize: "15px", fontWeight: "bold", letterSpacing: "2px", padding: "2px 8px", borderRadius: "4px", backgroundColor: "rgba(255,255,255,0.08)", color: "#f8fafc", textDecoration: code.is_active ? "none" : "line-through" }}>
+              <div key={code.id} style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", fontSize: "12px", padding: "10px 12px", borderRadius: "8px", backgroundColor: A.page, opacity: dimmed ? 0.6 : 1 }}>
+                <code style={{ fontSize: "15px", fontWeight: 700, letterSpacing: "2px", padding: "2px 8px", borderRadius: "4px", backgroundColor: A.page, color: A.ink, textDecoration: code.is_active ? "none" : "line-through" }}>
                   {code.code}
                 </code>
                 {code.is_active && (
@@ -167,12 +168,12 @@ export default function InviteCodesTab({
                     {copied === code.code ? "已複製" : "複製"}
                   </button>
                 )}
-                <span style={{ color: "#cbd5e1" }}>{planLabel(code)}</span>
-                <span style={{ color: code.expired ? "#f87171" : "#94a3b8" }}>
+                <span style={{ color: A.ink2 }}>{planLabel(code)}</span>
+                <span style={{ color: code.expired ? A.bad : A.muted }}>
                   {code.expired ? `已過可用日期（${code.access_until}）` : `可用到 ${code.access_until}`}
                 </span>
-                <span style={{ color: "#94a3b8" }}>{code.member_count} 人使用</span>
-                {!code.is_active && <span style={{ color: "#f87171" }}>已停用</span>}
+                <span style={{ color: A.muted }}>{code.member_count} 人使用</span>
+                {!code.is_active && <span style={{ color: A.bad }}>已停用</span>}
                 <span style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
                   <button disabled={busy === code.id} onClick={() => changeAccessUntil(code)} style={tiny}>
                     改日期
@@ -186,11 +187,11 @@ export default function InviteCodesTab({
                     disabled={busy === code.id}
                     onClick={() => update(code, { is_active: !code.is_active })}
                     title={code.is_active ? "停止用這組碼加入；已加入的學生不受影響" : "重新開放用這組碼加入"}
-                    style={{ ...tiny, color: code.is_active ? "#fbbf24" : "#4ade80" }}
+                    style={{ ...tiny, color: code.is_active ? A.warn : A.primary }}
                   >
                     {code.is_active ? "停用" : "啟用"}
                   </button>
-                  <button disabled={busy === code.id} onClick={() => remove(code)} title="刪除這組碼，並移出用它加入的學生" style={{ ...tiny, color: "#f87171" }}>
+                  <button disabled={busy === code.id} onClick={() => remove(code)} title="刪除這組碼，並移出用它加入的學生" style={{ ...tiny, color: A.bad }}>
                     刪除
                   </button>
                 </span>

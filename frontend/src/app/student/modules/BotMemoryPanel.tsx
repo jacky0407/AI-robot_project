@@ -7,7 +7,7 @@
 //   - 教授可以逐支機器人關掉記憶（enabled=false）
 
 import { useEffect, useState } from "react";
-import { TITLE_FONT } from "../../theme";
+import { A, TITLE_FONT } from "../../theme";
 import { ApiError, apiFetch } from "@/utils/api";
 
 type AttemptMemory = {
@@ -74,58 +74,58 @@ export default function BotMemoryPanel({ stepId, refreshKey, panelStyle }: { ste
         style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", padding: 0, background: "none", border: "none", color: "inherit", font: "inherit", cursor: "pointer" }}
       >
         <h3 style={{ fontFamily: TITLE_FONT, fontSize: "14px", fontWeight: "bold", margin: 0 }}>AI 助教記得你</h3>
-        <span style={{ fontSize: "12px", color: "#7a6f60" }}>{open ? "收合 ▴" : "展開 ▾"}</span>
+        <span style={{ fontSize: "12px", color: A.muted }}>{open ? "收合 ▴" : "展開 ▾"}</span>
       </button>
 
       {open && (
         <div style={{ marginTop: "10px", display: "flex", flexDirection: "column", gap: "12px", fontSize: "13px" }}>
-          {state === null && <p style={{ margin: 0, color: "#6b6255" }}>讀取中…</p>}
-          {state && "error" in state && <p style={{ margin: 0, color: "#7a6f60" }}>暫時讀不到記憶（{state.error}）。不影響作答與評分。</p>}
+          {state === null && <p style={{ margin: 0, color: A.muted }}>讀取中…</p>}
+          {state && "error" in state && <p style={{ margin: 0, color: A.muted }}>暫時讀不到記憶（{state.error}）。不影響作答與評分。</p>}
 
-          {memory && !memory.enabled && <p style={{ margin: 0, color: "#6b6255" }}>老師沒有為這支 AI 助教開啟記憶，每次作答都會重新開始。</p>}
+          {memory && !memory.enabled && <p style={{ margin: 0, color: A.muted }}>老師沒有為這支 AI 助教開啟記憶，每次作答都會重新開始。</p>}
 
           {memory?.enabled && isEmpty && (
-            <p style={{ margin: 0, color: "#6b6255" }}>這是你第一次練習這一關，AI 助教還沒有關於你的紀錄。送出作答後，它會記住你的進步與常犯的錯誤。</p>
+            <p style={{ margin: 0, color: A.muted }}>這是你第一次練習這一關，AI 助教還沒有關於你的紀錄。送出作答後，它會記住你的進步與常犯的錯誤。</p>
           )}
 
           {memory?.enabled && !isEmpty && (
             <>
               {/* 重複出現的錯誤：最值得注意，放最上面 */}
               {memory.recurring_errors.length > 0 && (
-                <div style={{ padding: "10px 12px", borderRadius: "8px", backgroundColor: "#f7ecd2", border: "1px solid #e3cf9f" }}>
-                  <div style={{ fontSize: "12px", fontWeight: "bold", color: "#8a5a00", marginBottom: "4px" }}>你最近常犯</div>
+                <div style={{ padding: "10px 12px", borderRadius: "8px", backgroundColor: A.warnSoft, border: `1px solid ${A.warnLine}` }}>
+                  <div style={{ fontSize: "12px", fontWeight: "bold", color: A.warn, marginBottom: "4px" }}>你最近常犯</div>
                   <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                     {memory.recurring_errors.map((e) => (
-                      <span key={e} style={chip("#8a5a00", "#f7ecd2")}>
+                      <span key={e} style={chip(A.warn, A.warnSoft)}>
                         {e}
                       </span>
                     ))}
                   </div>
-                  <div style={{ fontSize: "12px", color: "#8a5a00", marginTop: "6px" }}>這次寫的時候可以特別注意。</div>
+                  <div style={{ fontSize: "12px", color: A.warn, marginTop: "6px" }}>這次寫的時候可以特別注意。</div>
                 </div>
               )}
 
               {/* 這一關最近幾次 */}
               {memory.attempts.length > 0 && (
                 <div>
-                  <div style={{ fontSize: "12px", color: "#6b6255", marginBottom: "6px" }}>你在這一關最近 {memory.attempts.length} 次作答（新 → 舊）</div>
+                  <div style={{ fontSize: "12px", color: A.muted, marginBottom: "6px" }}>你在這一關最近 {memory.attempts.length} 次作答（新 → 舊）</div>
                   <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                     {[...memory.attempts].reverse().map((a) => (
-                      <div key={a.attempt_number} style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", padding: "8px 10px", borderRadius: "8px", backgroundColor: "#f4efe4" }}>
+                      <div key={a.attempt_number} style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", padding: "8px 10px", borderRadius: "8px", backgroundColor: A.page }}>
                         <b style={{ flexShrink: 0 }}>第 {a.attempt_number} 次</b>
                         {/* 有已發布的老師分數就以老師為準，AI 初評放在括號裡 */}
                         {a.teacher_score != null ? (
-                          <span style={{ color: "#1f6b47" }}>
+                          <span style={{ color: A.primary }}>
                             老師評 {a.teacher_score} 分
-                            {a.score != null && <span style={{ color: "#7a6f60" }}>（AI 初評 {Math.round(a.score)} 分）</span>}
+                            {a.score != null && <span style={{ color: A.muted }}>（AI 初評 {Math.round(a.score)} 分）</span>}
                           </span>
                         ) : a.score != null ? (
-                          <span style={{ color: "#26221c" }}>AI 評 {Math.round(a.score)} 分</span>
+                          <span style={{ color: A.ink }}>AI 評 {Math.round(a.score)} 分</span>
                         ) : (
-                          <span style={{ color: "#6b6255" }}>沒有評分，先給了 {a.hints_given > 0 ? `${a.hints_given} 則` : ""}提示</span>
+                          <span style={{ color: A.muted }}>沒有評分，先給了 {a.hints_given > 0 ? `${a.hints_given} 則` : ""}提示</span>
                         )}
-                        {a.weakest_dimension && <span style={chip("#a3361f", "#f6e3dc")}>最需要加強：{a.weakest_dimension}</span>}
-                        {a.score != null && a.hints_given > 0 && <span style={chip("#1f6b47", "#e6efe4")}>用了 {a.hints_given} 則提示</span>}
+                        {a.weakest_dimension && <span style={chip(A.bad, A.badSoft)}>最需要加強：{a.weakest_dimension}</span>}
+                        {a.score != null && a.hints_given > 0 && <span style={chip(A.primary, A.primarySoft)}>用了 {a.hints_given} 則提示</span>}
                       </div>
                     ))}
                   </div>
@@ -135,10 +135,10 @@ export default function BotMemoryPanel({ stepId, refreshKey, panelStyle }: { ste
               {/* 前面步驟 */}
               {memory.prior_steps.length > 0 && (
                 <div>
-                  <div style={{ fontSize: "12px", color: "#6b6255", marginBottom: "6px" }}>它也會參考你前面關卡的作答</div>
+                  <div style={{ fontSize: "12px", color: A.muted, marginBottom: "6px" }}>它也會參考你前面關卡的作答</div>
                   <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                     {memory.prior_steps.map((p) => (
-                      <span key={p.step_order} style={chip(p.passed ? "#1f6b47" : "#3d372e", p.passed ? "#e6efe4" : "#e4dccb")}>
+                      <span key={p.step_order} style={chip(p.passed ? A.primary : A.ink2, p.passed ? A.primarySoft : A.line)}>
                         {stepLabel(p.step_order, p.step_title)}
                         {p.passed ? "（已通過）" : "（未通過）"}
                       </span>
@@ -150,7 +150,7 @@ export default function BotMemoryPanel({ stepId, refreshKey, panelStyle }: { ste
           )}
 
           {memory?.enabled && (
-            <p style={{ margin: 0, fontSize: "11px", color: "#7a6f60", lineHeight: 1.6 }}>
+            <p style={{ margin: 0, fontSize: "11px", color: A.muted, lineHeight: 1.6 }}>
               ⓘ AI 助教會參考這些紀錄給你回饋和提示，但分數只看這次寫的內容，不會因為以前的作答被扣分。
             </p>
           )}

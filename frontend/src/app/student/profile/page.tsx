@@ -12,11 +12,10 @@
 //   - 送出後立刻清空輸入框；畫面只顯示後端回傳的末 4 碼（key_hint），永不顯示完整金鑰
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { ApiError, apiFetch } from "@/utils/api";
-import StudentModeTabs from "../StudentModeTabs";
+import StudentHeader from "../StudentHeader";
+import { A, BODY_FONT, BTN_PRIMARY, BTN_SECONDARY, CARD, TITLE_FONT } from "../../theme";
 
 type Profile = {
   full_name: string | null;
@@ -50,57 +49,35 @@ const PROFESSION_LABEL: Record<string, string> = {
 
 const MIN_PASSWORD_LENGTH = 6; // Supabase Auth 預設的最短密碼長度
 
-const section: React.CSSProperties = {
-  backgroundColor: "#1e293b",
-  borderRadius: "16px",
-  border: "1px solid rgba(255,255,255,0.1)",
-  padding: "22px",
-};
+const section: React.CSSProperties = { ...CARD, padding: "22px 24px" };
 const input: React.CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
   padding: "10px 12px",
   borderRadius: "8px",
-  border: "1px solid rgba(255,255,255,0.2)",
-  backgroundColor: "rgba(255,255,255,0.05)",
-  color: "#fff",
+  border: `1px solid ${A.line}`,
+  backgroundColor: A.input,
+  color: A.ink,
   fontSize: "14px",
-  outline: "none",
+  minHeight: "44px",
 };
-const primaryBtn: React.CSSProperties = {
-  padding: "9px 18px",
-  borderRadius: "8px",
-  border: "none",
-  backgroundColor: "#2563eb",
-  color: "#fff",
-  fontWeight: "bold",
-  fontSize: "13px",
-  cursor: "pointer",
-};
-const ghostBtn: React.CSSProperties = {
-  padding: "9px 16px",
-  borderRadius: "8px",
-  border: "1px solid rgba(255,255,255,0.2)",
-  background: "none",
-  color: "#cbd5e1",
-  fontSize: "13px",
-  cursor: "pointer",
-};
-const note = (ok: boolean): React.CSSProperties => ({ margin: "10px 0 0", fontSize: "13px", color: ok ? "#86efac" : "#fca5a5" });
+const primaryBtn: React.CSSProperties = { ...BTN_PRIMARY, minHeight: "44px" };
+const ghostBtn: React.CSSProperties = { ...BTN_SECONDARY, fontWeight: 500, minHeight: "40px" };
+const h2: React.CSSProperties = { fontFamily: TITLE_FONT, fontSize: "17px", fontWeight: 700, margin: "0 0 8px 0" };
+const note = (ok: boolean): React.CSSProperties => ({ margin: "10px 0 0", fontSize: "14px", color: ok ? A.primary : A.bad });
 
 const fmtDateTime = (iso: string | null) => (iso ? new Date(iso).toLocaleString("zh-TW", { hour12: false }) : "—");
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: "12px", padding: "10px 0", borderBottom: "1px solid rgba(255,255,255,0.06)", fontSize: "14px" }}>
-      <span style={{ color: "#94a3b8" }}>{label}</span>
-      <span style={{ color: "#f8fafc", wordBreak: "break-all" }}>{children}</span>
+    <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: "12px", padding: "10px 0", borderBottom: `1px solid ${A.line}`, fontSize: "14px" }}>
+      <span style={{ color: A.muted }}>{label}</span>
+      <span style={{ color: A.ink, wordBreak: "break-all" }}>{children}</span>
     </div>
   );
 }
 
 export default function StudentProfilePage() {
-  const router = useRouter();
   const [supabase] = useState(() => createClient());
 
   const [profile, setProfile] = useState<Profile | null>(null);
@@ -219,36 +196,25 @@ export default function StudentProfilePage() {
     }
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    router.push("/");
-    router.refresh();
-  };
-
   const keyUnavailable = keyState === "unavailable";
   const keyStatus = keyState && typeof keyState === "object" && "has_key" in keyState ? keyState : null;
   const keyError = keyState && typeof keyState === "object" && "error" in keyState ? keyState.error : "";
 
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif", colorScheme: "dark" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "14px 28px", borderBottom: "1px solid rgba(255,255,255,0.1)", backgroundColor: "#1e293b", flexWrap: "wrap" }}>
-        <StudentModeTabs />
-        <button onClick={handleSignOut} style={{ ...ghostBtn, padding: "6px 12px", fontSize: "12px" }}>
-          登出
-        </button>
-      </header>
+    <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
+      <StudentHeader />
 
-      <main style={{ maxWidth: "720px", margin: "28px auto", padding: "0 20px", display: "flex", flexDirection: "column", gap: "20px" }}>
+      <main style={{ maxWidth: "720px", margin: "32px auto 48px", padding: "0 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
         <div>
-          <h1 style={{ fontSize: "20px", fontWeight: "bold", margin: "0 0 4px 0" }}>個人資料</h1>
-          <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>查看帳號資料、修改密碼與設定自己的 Gemini 金鑰。</p>
+          <h1 style={{ fontFamily: TITLE_FONT, fontSize: "26px", fontWeight: 700, margin: "0 0 6px 0" }}>個人資料</h1>
+          <p style={{ fontSize: "14px", color: A.muted, margin: 0 }}>查看帳號資料、修改密碼與設定自己的 Gemini 金鑰。</p>
         </div>
 
         {/* 1. 基本資料（唯讀） */}
         <section style={section}>
-          <h2 style={{ fontSize: "15px", fontWeight: "bold", margin: "0 0 8px 0" }}>基本資料</h2>
+          <h2 style={h2}>基本資料</h2>
           {loadError && <p style={note(false)}>{loadError}</p>}
-          {!profile && !loadError && <p style={{ fontSize: "13px", color: "#94a3b8" }}>載入中…</p>}
+          {!profile && !loadError && <p style={{ fontSize: "13px", color: A.muted }}>載入中…</p>}
           {profile && (
             <>
               <Row label="姓名">{profile.full_name || "（未填）"}</Row>
@@ -257,7 +223,7 @@ export default function StudentProfilePage() {
               <Row label="職業">{PROFESSION_LABEL[profile.profession ?? ""] ?? profile.profession ?? "—"}</Row>
               <Row label="登入方式">{provider === "google" ? "Google 帳號" : "電子信箱與密碼"}</Row>
               <Row label="同意條款時間">{fmtDateTime(profile.terms_accepted_at)}</Row>
-              <p style={{ fontSize: "12px", color: "#64748b", margin: "12px 0 0" }}>
+              <p style={{ fontSize: "12px", color: A.muted, margin: "12px 0 0" }}>
                 姓名、職業目前無法自行修改；如需更正請聯絡老師。身分由管理員設定。
               </p>
             </>
@@ -266,9 +232,9 @@ export default function StudentProfilePage() {
 
         {/* 2. 修改密碼 */}
         <section style={section}>
-          <h2 style={{ fontSize: "15px", fontWeight: "bold", margin: "0 0 8px 0" }}>修改密碼</h2>
+          <h2 style={h2}>修改密碼</h2>
           {provider === "google" ? (
-            <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>你使用 Google 帳號登入，沒有本站密碼，請到 Google 帳戶管理密碼。</p>
+            <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>你使用 Google 帳號登入，沒有本站密碼，請到 Google 帳戶管理密碼。</p>
           ) : (
             <form onSubmit={handlePassword} style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
               <input type="password" autoComplete="new-password" placeholder="新密碼" value={password} onChange={(e) => setPassword(e.target.value)} style={input} />
@@ -293,22 +259,22 @@ export default function StudentProfilePage() {
         {/* 3. 自備 Gemini API Key */}
         <section style={{ ...section, opacity: keyUnavailable ? 0.7 : 1 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "8px" }}>
-            <h2 style={{ fontSize: "15px", fontWeight: "bold", margin: 0 }}>我的 Gemini API Key</h2>
+            <h2 style={{ ...h2, margin: 0 }}>我的 Gemini API Key</h2>
             {keyUnavailable && (
-              <span style={{ fontSize: "11px", padding: "2px 10px", borderRadius: "9999px", color: "#fbbf24", backgroundColor: "rgba(245,158,11,0.15)" }}>尚未開放</span>
+              <span style={{ fontSize: "12px", padding: "2px 10px", borderRadius: "9999px", color: A.warn, backgroundColor: A.warnSoft }}>尚未開放</span>
             )}
             {keyStatus?.has_key && (
-              <span style={{ fontSize: "11px", padding: "2px 10px", borderRadius: "9999px", color: "#4ade80", backgroundColor: "rgba(34,197,94,0.15)" }}>使用中</span>
+              <span style={{ fontSize: "12px", padding: "2px 10px", borderRadius: "9999px", color: A.primary, backgroundColor: A.primarySoft }}>使用中</span>
             )}
           </div>
 
-          <p style={{ fontSize: "13px", color: "#cbd5e1", margin: "0 0 12px", lineHeight: 1.7 }}>
+          <p style={{ fontSize: "14px", color: A.ink2, margin: "0 0 12px", lineHeight: 1.7 }}>
             填入自己的金鑰後，作答評分會使用你的 Google 帳號額度，不受平台每日次數限制；部分課程要求一定要填。
           </p>
-          <ul style={{ fontSize: "12px", color: "#94a3b8", margin: "0 0 16px", paddingLeft: "18px", lineHeight: 1.8 }}>
+          <ul style={{ fontSize: "13px", color: A.muted, margin: "0 0 16px", paddingLeft: "18px", lineHeight: 1.8, listStyle: "disc" }}>
             <li>
               到{" "}
-              <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style={{ color: "#38bdf8" }}>
+              <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style={{ color: A.primary }}>
                 Google AI Studio
               </a>{" "}
               建立金鑰。費用由你的 Google 帳號負擔，建議先在 Google Cloud 設定預算上限。
@@ -317,25 +283,25 @@ export default function StudentProfilePage() {
             <li>金鑰會加密保存，任何人（包含老師）都看不到完整內容，你可以隨時刪除。</li>
           </ul>
 
-          {keyState === null && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>讀取中…</p>}
+          {keyState === null && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>讀取中…</p>}
           {keyUnavailable && (
-            <p style={{ fontSize: "13px", color: "#fbbf24", margin: 0 }}>此功能還在開發中，目前作答一律使用平台額度。開放後就可以在這裡填寫。</p>
+            <p style={{ fontSize: "14px", color: A.ink, margin: 0, padding: "10px 14px", borderRadius: "6px", backgroundColor: A.warnSoft, borderLeft: `3px solid ${A.warn}` }}>此功能還在開發中，目前作答一律使用平台額度。開放後就可以在這裡填寫。</p>
           )}
           {keyError && <p style={note(false)}>{keyError}</p>}
 
           {keyStatus && (
             <>
               {keyStatus.has_key && !showKeyForm && (
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", padding: "12px 14px", borderRadius: "10px", backgroundColor: "rgba(255,255,255,0.04)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap", padding: "12px 14px", borderRadius: "6px", backgroundColor: A.page, border: `1px solid ${A.line}` }}>
                   <div style={{ fontSize: "13px" }}>
-                    <code style={{ fontSize: "14px", letterSpacing: "1px", color: "#7dd3fc", fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>{keyStatus.key_hint ?? "AIza…"}</code>
-                    <div style={{ fontSize: "12px", color: "#64748b", marginTop: "4px" }}>最後驗證：{fmtDateTime(keyStatus.verified_at)}</div>
+                    <code style={{ fontSize: "14px", letterSpacing: "1px", color: A.primary, fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>{keyStatus.key_hint ?? "AIza…"}</code>
+                    <div style={{ fontSize: "12px", color: A.muted, marginTop: "4px" }}>最後驗證：{fmtDateTime(keyStatus.verified_at)}</div>
                   </div>
                   <div style={{ display: "flex", gap: "8px" }}>
                     <button type="button" onClick={() => setShowKeyForm(true)} disabled={savingKey} style={ghostBtn}>
                       更換金鑰
                     </button>
-                    <button type="button" onClick={handleDeleteKey} disabled={savingKey} style={{ ...ghostBtn, color: "#f87171" }}>
+                    <button type="button" onClick={handleDeleteKey} disabled={savingKey} style={{ ...ghostBtn, color: A.bad }}>
                       刪除
                     </button>
                   </div>
@@ -380,9 +346,6 @@ export default function StudentProfilePage() {
           {keyMsg && <p style={note(keyMsg.ok)}>{keyMsg.text}</p>}
         </section>
 
-        <Link href="/student/courses" style={{ fontSize: "13px", color: "#38bdf8", textDecoration: "none" }}>
-          ← 回到我的課程
-        </Link>
       </main>
     </div>
   );
