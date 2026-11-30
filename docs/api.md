@@ -865,7 +865,7 @@
 | 建立者、HOST | `PATCH /api/teacher/tools/:tool_id` | 修改，只送要改的欄位 |
 | HOST | `DELETE /api/teacher/tools/:tool_id` | 刪除；已排進關卡回 409 `TOOL_IN_USE` |
 
-**可建立／修改的欄位**：`title`、`domain`、`target_competency`、`role_instruction`、`system_prompt`、`teaching_strategy`、`rubric_criteria`（可以是空陣列 = 不評分、只給文字回饋，見 #65；`dimension` 不可重複，可帶額外欄位如 `levels`）、`scale_type`（`4_point` / `5_point` / `100_point` / `pass_fail`）、`error_taxonomy`。建立時另可帶 `status`（`draft` / `published`，預設 `published`）。
+**可建立／修改的欄位**：`title`、`domain`、`target_competency`、`role_instruction`、`system_prompt`、`teaching_strategy`、`rubric_criteria`（可以是空陣列 = 不評分、只給文字回饋，見 #65；`dimension` 不可重複，可帶額外欄位如 `levels`）、`scale_type`（`3_point`～`7_point` 3～7 級量表、`100_point`、`pass_fail`；3、6、7 級需要 migration 032）、`error_taxonomy`。建立時另可帶 `status`（`draft` / `published`，預設 `published`）。
 
 **版本規則：**
 - 內容有改才升版：`version` + 1，`updated_by` / `updated_at` 記修改者；內容沒變回 `changed: false`，不升版

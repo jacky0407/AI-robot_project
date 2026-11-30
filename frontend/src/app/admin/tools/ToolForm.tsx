@@ -65,9 +65,13 @@ export interface ToolUsage {
   locked_versions: number[]
 }
 
+// 3～7 級量表（老師 2026-11-30 要求，migration 032）
 const SCALE_OPTIONS = [
+  { value: '3_point', label: '3 級量表' },
   { value: '4_point', label: '4 級量表（預設）' },
   { value: '5_point', label: '5 級量表' },
+  { value: '6_point', label: '6 級量表' },
+  { value: '7_point', label: '7 級量表' },
   { value: 'pass_fail', label: '達成 / 未達成' },
   { value: '100_point', label: '直接給 0–100 分' },
 ]

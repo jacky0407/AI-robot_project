@@ -69,7 +69,7 @@
 |---|---|---|---|---|
 | `ai_total_score` | AI 初評總分 | 整數 0–100 | 沒有評分時空白（`give_hint`、`escalate`、機器人沒有評分規準） | 加權百分制：Σ（構面得分 ÷ 該構面滿分 × 權重）÷ Σ權重 × 100，四捨五入。權重 = 評分規準的「配分」`rubric_criteria[].max_score`；所有構面都沒配分時等權重 |
 | `ai_confidence` | AI 對這次評分的把握程度 | 小數 0–1 | 同上 | AI 自評；**< 0.7 會被標成需要教師複核**（`ai_evaluations.needs_teacher_review`） |
-| `ai_dimensions` | 逐構面得分 | `構面名稱:得分/滿分`，多個構面以 `;` 分隔（例：`客觀事實辨識:3/4;推論與假設區分:2/4`） | 同上 | 滿分依量表：`4_point` = 4、`5_point` = 5、`100_point` = 100、`pass_fail` = 1（`ai_tools.scale_type`）；評分失敗的構面給最低分 |
+| `ai_dimensions` | 逐構面得分 | `構面名稱:得分/滿分`，多個構面以 `;` 分隔（例：`客觀事實辨識:3/4;推論與假設區分:2/4`） | 同上 | 滿分依量表：`3_point`～`7_point` = 3～7、`100_point` = 100、`pass_fail` = 1（`ai_tools.scale_type`）；評分失敗的構面給最低分 |
 | `detected_errors` | AI 偵測到的錯誤類型代碼 | 代碼以 `;` 分隔（例：`diagnosis_only;vague_goal`） | 機器人沒有定義錯誤分類、或沒偵測到時空白 | `ai_evaluations.detected_errors[].code`；代碼的定義在該機器人的 `ai_tools.error_taxonomy` |
 
 ### 2.4 分層提示
