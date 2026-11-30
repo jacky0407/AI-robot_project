@@ -23,7 +23,7 @@ export default function StudentModeTabs({ active }: { active?: StudentTab }) {
   return (
     <nav
       aria-label="學生功能"
-      style={{ display: "flex", alignItems: "center", gap: "6px" }}
+      style={{ display: "flex", alignItems: "stretch", height: "100%" }}
     >
       {TABS.map((t) => {
         const on = current === t.key;
@@ -35,26 +35,27 @@ export default function StudentModeTabs({ active }: { active?: StudentTab }) {
             aria-current={on ? "page" : undefined}
             className="stu-tab"
             style={{
-              padding: "8px 18px",
-              borderRadius: "8px",
+              display: "flex",
+              alignItems: "center",
+              padding: "0 22px",
               fontSize: "16px",
               fontWeight: 700,
               textDecoration: "none",
               whiteSpace: "nowrap",
-              color: on ? A.onPrimary : A.ink2,
+              color: on ? A.primary : A.ink2,
             }}
           >
             {t.label}
           </Link>
         );
       })}
-      {/* 底色寫在 class 裡，:hover 才蓋得過去；滑過時該選項變暗 */}
+      {/* 直角方框、撐滿頁首高度；滑過時整塊變暗（深色模式變亮），目前頁面用主色字＋底線 */}
       <style>{`
-        .stu-tab { background-color: transparent; transition: background-color 0.15s, filter 0.15s; }
-        .stu-tab:hover { background-color: ${A.line}; }
-        .stu-tab[aria-current="page"] { background-color: ${A.primary}; }
-        .stu-tab[aria-current="page"]:hover { background-color: ${A.primary}; filter: brightness(0.85); }
-        @media (max-width: 400px) { .stu-tab { padding: 8px 12px !important; font-size: 15px !important; } }
+        .stu-tab { min-height: 56px; box-sizing: border-box; background-color: transparent; transition: background-color 0.15s; }
+        .stu-tab:hover { background-color: ${A.hover}; }
+        .stu-tab[aria-current="page"] { box-shadow: inset 0 -3px 0 ${A.primary}; }
+        @media (max-width: 760px) { .stu-tab { min-height: 46px; } }
+        @media (max-width: 400px) { .stu-tab { padding: 0 14px !important; font-size: 15px !important; } }
       `}</style>
     </nav>
   );

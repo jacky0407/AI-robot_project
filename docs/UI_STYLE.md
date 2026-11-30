@@ -79,6 +79,7 @@
 | 螢光筆 | `highlight` | `#f4d35e` | `#6e5c14` | 墨色字 5.3:1 |
 | 提示框邊線 | `goodLine`／`warnLine`／`badLine` | `#b9cfb6`／`#e3cf9f`／`#e6b9ab` | `#3d5a48`／`#64512a`／`#6b3a2e` | 只當線 |
 | 遮罩 | `overlay` | 墨色 45% | 黑 60% | — |
+| 滑過底色（頁籤、清單列） | `hover` | 墨色 8%（變暗） | 白 8%（變亮） | — |
 
 共用樣式也在 `theme.ts`：`BTN_PRIMARY`、`BTN_SECONDARY`、`CARD`。舊頁面的寫死色碼可以用 `python frontend/scripts/tokenize_colors.py <檔案>` 先自動換成 `A.xxx`，再人工檢查。
 

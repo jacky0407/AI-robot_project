@@ -33,6 +33,7 @@
   --a-warn-line: #e3cf9f;
   --a-bad-line: #e6b9ab;
   --a-overlay: rgba(38, 34, 28, 0.45);
+  --a-hover: rgba(38, 34, 28, 0.08); /* 滑過時整塊變暗 */
 }
 
 /* 深色：暖色低彩度，像夜裡的牛皮紙；主色改成淺綠、主色上的字改深色 */
@@ -60,6 +61,7 @@
   --a-warn-line: #64512a;
   --a-bad-line: #6b3a2e;
   --a-overlay: rgba(0, 0, 0, 0.6);
+  --a-hover: rgba(255, 255, 255, 0.08); /* 深色時滑過變亮 */
 }
 
 @theme inline {

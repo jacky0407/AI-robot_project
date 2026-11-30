@@ -26,6 +26,7 @@ export const A = {
   warnLine: "var(--a-warn-line)",
   badLine: "var(--a-bad-line)",
   overlay: "var(--a-overlay)", // 對話框後面的遮罩
+  hover: "var(--a-hover)", // 滑過時的底色：淺色變暗、深色變亮
 } as const;
 
 // 標題用明體、內文用黑體；網路字型載入前或失敗時退回系統的明體／黑體

@@ -64,18 +64,18 @@ export default function StudentHeader({ active }: { active?: StudentTab }) {
           grid-template-columns: 1fr auto 1fr;
           grid-template-areas: "brand tabs actions";
           align-items: center;
-          gap: 12px;
-          padding: 10px 20px;
+          column-gap: 12px;
+          padding: 0 20px;
         }
         .stu-brand { grid-area: brand; justify-self: start; }
-        .stu-tabs { grid-area: tabs; justify-self: center; }
+        .stu-tabs { grid-area: tabs; justify-self: center; align-self: stretch; }
         .stu-actions { grid-area: actions; justify-self: end; }
         @media (max-width: 760px) {
           .stu-header {
             grid-template-columns: auto 1fr;
             grid-template-areas: "brand actions" "tabs tabs";
-            padding: 10px 12px;
-            row-gap: 10px;
+            padding: 8px 12px 0;
+            row-gap: 6px;
           }
         }
         @media (max-width: 400px) {
