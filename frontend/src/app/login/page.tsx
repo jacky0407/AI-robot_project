@@ -1,5 +1,7 @@
 'use client'
 
+// 舊的單獨登入頁（主要登入在 /）；樣式改用方案 A 的 CSS 變數（#64）
+
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
@@ -52,48 +54,48 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4">
-      <div className="w-full max-w-md rounded-xl bg-white p-8 shadow-md">
+    <div className="flex min-h-screen items-center justify-center bg-[var(--a-page)] p-4">
+      <div className="w-full max-w-md rounded-md border border-[var(--a-line)] bg-[var(--a-card)] p-8">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={APP_ICON} alt="" width={56} height={56} className="mx-auto mb-3" />
-        <h1 className="mb-1 text-center text-2xl font-bold text-gray-800">{APP_NAME_ZH}</h1>
-        <p className="mb-2 text-center text-xs font-semibold tracking-wide text-emerald-700">{APP_NAME}</p>
-        <p className="mb-6 text-center text-sm text-gray-500">請登入您的帳號</p>
+        <h1 className="mb-1 text-center text-2xl font-bold text-[var(--a-ink)] font-[family-name:var(--font-serif-tc)]">{APP_NAME_ZH}</h1>
+        <p className="mb-2 text-center text-xs font-semibold tracking-wide text-[var(--a-primary)]">{APP_NAME}</p>
+        <p className="mb-6 text-center text-sm text-[var(--a-muted)]">請登入您的帳號</p>
 
         {errorMsg && (
-          <div className="mb-4 rounded bg-red-50 p-3 text-sm text-red-600">
+          <div className="mb-4 rounded bg-[var(--a-bad-soft)] border-l-[3px] border-[var(--a-bad)] p-3 text-sm text-[var(--a-ink)]">
             {errorMsg}
           </div>
         )}
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700">電子郵件</label>
+            <label className="block text-sm font-medium text-[var(--a-ink2)]">電子郵件</label>
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              className="mt-1 w-full rounded-md border border-gray-300 p-2 text-sm focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-[var(--a-line)] bg-[var(--a-input)] text-[var(--a-ink)] p-2 text-sm focus:border-[var(--a-primary)] focus:outline-none"
               placeholder="prof.wu@platform.edu 或 student.test@platform.edu"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700">密碼</label>
+            <label className="block text-sm font-medium text-[var(--a-ink2)]">密碼</label>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="mt-1 w-full rounded-md border border-gray-300 p-2 text-sm focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full rounded-md border border-[var(--a-line)] bg-[var(--a-input)] text-[var(--a-ink)] p-2 text-sm focus:border-[var(--a-primary)] focus:outline-none"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-md bg-blue-600 py-2 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="w-full rounded-md bg-[var(--a-primary)] py-2 font-medium text-[var(--a-on-primary)] hover:bg-[var(--a-primary-hover)] disabled:opacity-50"
           >
             {loading ? '登入中...' : '登入'}
           </button>
