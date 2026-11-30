@@ -23,7 +23,7 @@ export default function StudentModeTabs({ active }: { active?: StudentTab }) {
   return (
     <nav
       aria-label="學生功能"
-      style={{ display: "flex", alignItems: "center", gap: "4px", padding: "4px", borderRadius: "10px", backgroundColor: A.card, border: `1px solid ${A.line}` }}
+      style={{ display: "flex", alignItems: "center", gap: "6px" }}
     >
       {TABS.map((t) => {
         const on = current === t.key;
@@ -33,14 +33,14 @@ export default function StudentModeTabs({ active }: { active?: StudentTab }) {
             href={t.href}
             title={t.hint}
             aria-current={on ? "page" : undefined}
+            className="stu-tab"
             style={{
-              padding: "7px 16px",
+              padding: "8px 18px",
               borderRadius: "8px",
-              fontSize: "14px",
+              fontSize: "16px",
               fontWeight: 700,
               textDecoration: "none",
               whiteSpace: "nowrap",
-              backgroundColor: on ? A.primary : "transparent",
               color: on ? A.onPrimary : A.ink2,
             }}
           >
@@ -48,6 +48,14 @@ export default function StudentModeTabs({ active }: { active?: StudentTab }) {
           </Link>
         );
       })}
+      {/* 底色寫在 class 裡，:hover 才蓋得過去；滑過時該選項變暗 */}
+      <style>{`
+        .stu-tab { background-color: transparent; transition: background-color 0.15s, filter 0.15s; }
+        .stu-tab:hover { background-color: ${A.line}; }
+        .stu-tab[aria-current="page"] { background-color: ${A.primary}; }
+        .stu-tab[aria-current="page"]:hover { background-color: ${A.primary}; filter: brightness(0.85); }
+        @media (max-width: 400px) { .stu-tab { padding: 8px 12px !important; font-size: 15px !important; } }
+      `}</style>
     </nav>
   );
 }
