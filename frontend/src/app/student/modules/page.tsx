@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { ApiError, apiFetch, streamSSE } from "@/utils/api";
@@ -8,7 +8,9 @@ import VersionCompare, { type HistoryAttempt } from "./VersionCompare";
 import BotMemoryPanel from "./BotMemoryPanel";
 import ChatRoom, { loadChatRoom, type ChatRoomInfo } from "./ChatRoom";
 import ModuleChatRoom from "./ModuleChatRoom";
-import { A, BODY_FONT, MARK_STYLE, TITLE_FONT } from "../../theme";
+import Composer, { ToolChip } from "./Composer";
+import { BotTurn, EMPTY_RUN, HintCard, RunResultCard, StudentTurn, applyRunEvent, type Hint, type RunState } from "./RunResult";
+import { A, BODY_FONT, BTN_PRIMARY, TITLE_FONT } from "../../theme";
 import StudentHeader from "../StudentHeader";
 import ForwardedPanel from "./ForwardedPanel";
 
@@ -42,18 +44,7 @@ type CoherenceResult = {
   issues: CoherenceIssue[];
 };
 
-// ─── AI 評分串流事件（欄位與 backend/core/ai/agents 的 evaluator_agent、tutor_agent 一致） ───
-type DimensionScore = { dimension: string; score: number; max_score: number; reason?: string; evidence?: string };
-type ScoreComplete = {
-  total_score: number;
-  percentage?: number;
-  passed: boolean;
-  overall_feedback: string;
-  confidence?: number;
-  needs_teacher_review?: boolean;
-};
-type Hint = { level: number; content: string; source?: "teacher" | "generated"; is_example?: boolean; warning?: string };
-type DetectedError = { code: string; label: string; severity?: string; evidence?: string; explanation?: string };
+// AI 評分串流的型別與處理在 RunResult.tsx（一般作答與聊天室共用）
 type HintStatus = { hints_used: number; total_levels: number | null; next_level_available: boolean };
 // GET /api/practice/modules/{id}/progress：只列啟用中的步驟；locked = 前面的必修步驟還沒通過
 type StepProgress = { step_id: string; passed: boolean; locked: boolean; locked_by: string | null };
@@ -62,30 +53,9 @@ type CaseData = { id: string; title: string; case_background: string };
 // 歷次作答（GET /history），型別與版本比對共用
 type Submission = HistoryAttempt;
 
-// 一次送出的串流結果（逐事件累積）
-type RunState = {
-  decision?: string;
-  dimensions: DimensionScore[];
-  totalDimensions?: number;
-  score?: ScoreComplete;
-  hint?: Hint;
-  encouragement?: string;
-  escalation?: string;
-  errors: DetectedError[];
-  failure?: string;
-  // 沒有評分規準的機器人只給文字回饋、不評分（#65）
-  feedback?: string;
-  // 依關卡通過方式算出的最終結果（score_complete.passed 只代表 AI 分數有沒有過門檻）
-  pass?: { pass_mode: string; status: string; passed: boolean; awaiting_teacher: boolean };
-};
-const EMPTY_RUN: RunState = { dimensions: [], errors: [] };
-
-const DECISION_LABEL: Record<string, string> = {
-  evaluate: "AI 正在依評分規準評分",
-  encourage: "接近通過門檻，AI 會評分並給你鼓勵",
-  give_hint: "AI 判斷先給你一則提示，修改後再送出",
-  escalate: "AI 建議你先和老師討論",
-};
+// 一般作答關卡的對話紀錄（這次進到關卡後的：取用的提示、送出的作答、之前幾次的評分結果）
+// 正在評分的那一次放在 run，送出下一次時才收進這裡
+type TimelineItem = { kind: "hint"; hint: Hint } | { kind: "answer"; text: string } | { kind: "result"; run: RunState };
 
 const panel: React.CSSProperties = {
   backgroundColor: A.card,
@@ -116,7 +86,7 @@ const STATUS_LABEL: Record<AttemptStatus, { text: string; color: string; bg: str
   draft: { text: "草稿", color: A.muted, bg: A.line },
   submitted: { text: "評分中", color: A.warn, bg: A.warnSoft },
   passed: { text: "已通過", color: A.primary, bg: A.primarySoft },
-  revision_required: { text: "需修改", color: A.bad, bg: A.badSoft },
+  revision_required: { text: "需修改", color: A.warn, bg: A.warnSoft },
 };
 
 // useSearchParams() 必須包在 <Suspense> 裡，否則 next build 預先產生頁面時會失敗
@@ -166,7 +136,13 @@ function StudentWorkspace() {
   // 分層提示與作答紀錄（GET /hints、GET /history）；送出或取用提示後 progressKey +1 重新抓
   const [hintStatus, setHintStatus] = useState<HintStatus | null>(null);
   const [hintStatusError, setHintStatusError] = useState(false);
-  const [revealedHints, setRevealedHints] = useState<Hint[]>([]);
+  const [timeline, setTimeline] = useState<TimelineItem[]>([]);
+  // 上一次送出的作答：送出後輸入框會清空，可以按「帶入上一次作答」接著改
+  const [lastAnswer, setLastAnswer] = useState("");
+  // 對話最底部：送出作答、評分逐項出來、取用提示時捲到這裡（像 ChatGPT）
+  const threadEndRef = useRef<HTMLDivElement>(null);
+  // 右側抽屜（AI 助教記得你、作答紀錄、跨步驟檢核）：平常收起，按右上角的圖示才滑出
+  const [sideOpen, setSideOpen] = useState(false);
   const [hintMessage, setHintMessage] = useState("");
   const [history, setHistory] = useState<Submission[]>([]);
   const [showCompare, setShowCompare] = useState(false);
@@ -188,7 +164,8 @@ function StudentWorkspace() {
     setStudentAnswer("");
     setRun(null);
     setPiiWarning("");
-    setRevealedHints([]);
+    setTimeline([]);
+    setLastAnswer("");
     setHintMessage("");
     setHintStatus(null);
     setHintStatusError(false);
@@ -395,6 +372,21 @@ function StudentWorkspace() {
     };
   }, [selectedStep, quotaKey]);
 
+  // 抽屜開著時按 Esc 收起
+  useEffect(() => {
+    if (!sideOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSideOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sideOpen]);
+
+  // 對話有新東西就捲到最下面；沒有新東西（剛進關卡）時不捲，讓學生先看關卡說明
+  const runProgress = run ? run.dimensions.length + (run.score ? 1 : 0) + run.errors.length + (run.feedback ? 1 : 0) + (run.failure ? 1 : 0) : -1;
+  useEffect(() => {
+    if (timeline.length === 0 && runProgress < 0) return;
+    threadEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [timeline.length, runProgress]);
+
   // 2. 分層提示：先顯示還有沒有下一層，學生按下去才真的取用（reveal=true 會記錄使用次數）
   const handleRevealHint = async () => {
     if (!selectedStep) return;
@@ -405,7 +397,7 @@ function StudentWorkspace() {
       const res = await apiFetch<{ data: HintStatus & { hint: Hint | null; message?: string } }>(
         `/api/practice/sessions/${sessionId}/hints?${params}`
       );
-      if (res.data.hint) setRevealedHints((prev) => [...prev, res.data.hint as Hint]);
+      if (res.data.hint) setTimeline((prev) => [...prev, { kind: "hint", hint: res.data.hint as Hint }]);
       if (res.data.message) setHintMessage(res.data.message);
       setHintStatus(res.data);
     } catch (err) {
@@ -417,35 +409,7 @@ function StudentWorkspace() {
 
   // 3. 送出作答並逐事件接收 SSE 評分（streamSSE 會自動帶登入 token）
   const handleEvent = (event: string, data: Record<string, unknown>) => {
-    setRun((prev) => {
-      const r = prev ?? EMPTY_RUN;
-      switch (event) {
-        case "tutor_decision":
-          return { ...r, decision: String(data.action ?? "") };
-        case "analysis_start":
-          return { ...r, totalDimensions: Number(data.total_dimensions ?? 0) };
-        case "dimension_score":
-          return { ...r, dimensions: [...r.dimensions, data as unknown as DimensionScore] };
-        case "score_complete":
-          return { ...r, score: data as unknown as ScoreComplete };
-        case "hint":
-          return { ...r, hint: data as unknown as Hint };
-        case "encouragement":
-          return { ...r, encouragement: String(data.message ?? "") };
-        case "escalation":
-          return { ...r, escalation: String(data.message ?? "") };
-        case "errors_detected":
-          return { ...r, errors: (data.errors as DetectedError[]) ?? [] };
-        case "feedback_complete":
-          return { ...r, feedback: String(data.feedback ?? "") };
-        case "pass_status":
-          return { ...r, pass: data as unknown as NonNullable<RunState["pass"]> };
-        case "error":
-          return { ...r, failure: `${String(data.message ?? "AI 評分失敗")}，請稍後再試。` };
-        default:
-          return r;
-      }
-    });
+    setRun((prev) => applyRunEvent(prev ?? EMPTY_RUN, event, data));
     // 是否通過以 pass_status 為準：關卡可能是「作答即通過」或「教師複核後通過」（#65）
     if (event === "pass_status" && selectedStep) {
       const status = String(data.status ?? "submitted");
@@ -455,13 +419,19 @@ function StudentWorkspace() {
 
   const handleSubmit = async () => {
     if (!selectedStep) return;
-    if (!studentAnswer.trim()) {
-      setRun({ ...EMPTY_RUN, failure: "請先輸入作答內容再送出。" });
+    const answer = studentAnswer;
+    if (!answer.trim()) {
+      setPiiWarning("請先輸入作答內容再送出。");
       return;
     }
 
     setIsSubmitting(true);
     setPiiWarning("");
+    // 對話裡先出現學生的作答，上一次的評分結果收進紀錄，這次的評分接在後面長出來
+    setTimeline((prev) => [...prev, ...(run ? [{ kind: "result" as const, run }] : []), { kind: "answer", text: answer }]);
+    // 像 ChatGPT：按下送出就清空輸入框；送不出去時再把內容放回來
+    setStudentAnswer("");
+    setLastAnswer(answer);
     setRun({ ...EMPTY_RUN });
 
     try {
@@ -473,7 +443,7 @@ function StudentWorkspace() {
             module_id: selectedStep.module_id,
             step_id: selectedStep.id,
             case_id: caseData?.id ?? null,
-            content: studentAnswer,
+            content: answer,
             version_note: "學生工作台提交",
           }),
         },
@@ -485,6 +455,9 @@ function StudentWorkspace() {
         const types = (err.detail as { detected_types?: string[] })?.detected_types ?? [];
         setPiiWarning(`${err.message}${types.length ? `（偵測到：${types.join("、")}）` : ""}`);
         setRun(null);
+        // 被個資偵測擋下：沒有送出，把剛剛的作答氣泡拿掉，內容放回輸入框
+        setTimeline((prev) => prev.slice(0, -1));
+        setStudentAnswer((cur) => cur || answer);
       } else {
         const message =
           err instanceof ApiError
@@ -494,6 +467,8 @@ function StudentWorkspace() {
             : "連不到後端，請確認 FastAPI 已啟動後再試一次。";
         if (!(err instanceof ApiError)) console.error("送出作答失敗：", err);
         setRun({ ...EMPTY_RUN, failure: message });
+        // 沒評分成功：內容放回輸入框，改一改或直接再送一次
+        setStudentAnswer((cur) => cur || answer);
       }
     } finally {
       setIsSubmitting(false);
@@ -565,6 +540,22 @@ function StudentWorkspace() {
   const nextLock = nextItem && nextItem.moduleId === progressModuleId ? unlock?.[nextItem.step.id] : undefined;
   const nextLockedReason = nextLock?.locked ? `先通過「${nextLock.locked_by}」才會解鎖下一題` : undefined;
 
+  // 對話裡 AI 的名稱：用這一關的機器人名稱
+  const botName = selectedStep?.ai_tools?.title || "AI 助教";
+  const stepPassed = (run?.pass ? run.pass.passed : Boolean(run?.score?.passed)) || (selectedStep ? statusByStep[selectedStep.id] === "passed" : false);
+  // 還沒送出過作答時提示無處記錄，先送出一次再索取
+  const hintDisabled = isLoadingHint || !hintStatus?.next_level_available || history.length === 0;
+  const hintTitle = !hintStatus
+    ? hintStatusError
+      ? "讀不到提示狀態，請稍後重新整理頁面"
+      : "讀取提示狀態中…"
+    : history.length === 0
+      ? "先送出一次作答後才能索取提示"
+      : !hintStatus.next_level_available
+        ? "目前沒有可用的下一層提示"
+        : `已使用 ${hintStatus.hints_used} 則提示`;
+  const useModuleChat = Boolean(selectedStep && !moduleChatOff);
+
   const goToStep = (moduleId: string, step: Step) => {
     setCurrentModuleId(moduleId);
     selectStep(step);
@@ -627,277 +618,245 @@ function StudentWorkspace() {
         </div>
       )}
 
-      {/* 主體三欄：提示與評分｜題目與作答｜記憶、作答紀錄與跨步驟檢核（欄寬與窄螢幕排法見下方 <style>） */}
+      {/* 主體：GPT 式對話（關卡說明 → 對話／提示、作答、評分依時間排下來，輸入框固定在視窗底部中間）；
+          AI 記憶、作答紀錄、跨步驟檢核收在右側抽屜，按右上角的圖示才滑出 */}
       {!loading && modules.length > 0 && (
-      <main className="ws-grid" style={{ padding: "20px 24px", display: "grid", gap: "20px", alignItems: "start" }}>
-        {/* ─── 左邊：分層提示與評分回饋 ─── */}
-        <div className="ws-col ws-left" style={{ display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 }}>
-            {/* 分層提示：先顯示還有沒有下一層，按下去才真的取用（聊天室關卡不用：直接問機器人） */}
-            {!chat && (
-            <div style={panel}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
-                <h3 style={{ fontFamily: TITLE_FONT, fontSize: "14px", fontWeight: "bold", margin: 0 }}>分層提示</h3>
-                <button
-                  onClick={handleRevealHint}
-                  // 還沒送出過作答時提示無處記錄，先送出一次再索取
-                  disabled={isLoadingHint || !hintStatus?.next_level_available || history.length === 0}
-                  style={{ flexShrink: 0, padding: "6px 12px", borderRadius: "8px", border: `1px solid ${A.primary}`, background: "none", color: A.primary, fontSize: "12px", fontWeight: "bold", cursor: "pointer", opacity: isLoadingHint || !hintStatus?.next_level_available || history.length === 0 ? 0.4 : 1 }}
-                >
-                  {isLoadingHint ? "取得中…" : "我需要提示"}
-                </button>
-              </div>
-              <p style={{ fontSize: "12px", color: A.muted, margin: "8px 0 0" }}>
-                {hintStatus
-                  ? `已使用 ${hintStatus.hints_used} 則${hintStatus.total_levels != null ? ` / 共 ${hintStatus.total_levels} 層` : ""}${!hintStatus.next_level_available ? "・目前沒有可用的下一層提示" : ""}`
-                  : hintStatusError
-                    ? "讀不到提示狀態，請稍後重新整理頁面"
-                    : "讀取提示狀態中…"}
-                {history.length === 0 && "・先送出一次作答後才能索取提示"}
-              </p>
-              {hintMessage && <p style={{ fontSize: "12px", color: A.ink2, margin: "8px 0 0" }}>{hintMessage}</p>}
-              {[...revealedHints, ...(run?.hint ? [run.hint] : [])].map((h, i) => (
-                <div key={`${h.level}-${i}`} style={{ marginTop: "10px", padding: "10px 12px", borderRadius: "8px", backgroundColor: A.primarySoft, border: `1px solid ${A.goodLine}` }}>
-                  <div style={{ fontSize: "11px", fontWeight: "bold", color: A.primary }}>
-                    第 {h.level} 層{h.source === "generated" ? "（AI 依評分結果生成）" : ""}
-                  </div>
-                  <p style={{ fontSize: "13px", color: A.primary, margin: "4px 0 0", whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{h.content}</p>
-                  {h.warning && <p style={{ fontSize: "11px", color: A.primary, margin: "4px 0 0" }}>{h.warning}</p>}
-                </div>
-              ))}
-            </div>
+      <main className="ws-grid" style={{ padding: "0 24px" }}>
+        <section className="ws-chat" style={{ minWidth: 0, width: "100%", maxWidth: "820px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "22px", paddingTop: "20px" }}>
+          {/* 題目切換 */}
+          <StepNav
+            position={stepPos}
+            total={flatSteps.length}
+            prev={prevItem}
+            next={nextItem}
+            nextLockedReason={nextLockedReason}
+            justPassed={stepPassed}
+            onGo={(item) => goToStep(item.moduleId, item.step)}
+            onOverview={() => router.push(backHref)}
+            overviewLabel={courseId ? "回到課程簡介" : "回到自主探索"}
+          />
 
-            )}
-
-            {/* AI 評分回饋 */}
-            <div style={{ ...panel, minHeight: "360px", display: "flex", flexDirection: "column", gap: "12px" }}>
-              <h3 style={{ fontFamily: TITLE_FONT, fontSize: "15px", fontWeight: "bold", margin: 0, paddingBottom: "12px", borderBottom: `1px solid ${A.line}` }}>
-                評分與回饋
-              </h3>
-
-              {!run && !isSubmitting && (
-                <p style={{ margin: "auto", textAlign: "center", fontSize: "13px", color: A.muted }}>{chat ? "和機器人聊完後，按「送出評分」或 @ 評分機器人，評分結果會顯示在這裡。" : "尚未送出作答。完成撰寫後按「送出作答並評分」。"}</p>
-              )}
-
-              {run?.failure && (
-                <div style={{ padding: "10px 12px", borderRadius: "8px", fontSize: "13px", color: A.bad, backgroundColor: A.badSoft }}>{run.failure}</div>
-              )}
-
-              {run?.decision && <p style={{ margin: 0, fontSize: "13px", color: A.muted }}>{DECISION_LABEL[run.decision] ?? run.decision}</p>}
-              {run?.encouragement && <div style={{ padding: "10px 12px", borderRadius: "8px", fontSize: "13px", color: A.primary, backgroundColor: A.primarySoft }}>{run.encouragement}</div>}
-              {run?.escalation && <div style={{ padding: "10px 12px", borderRadius: "8px", fontSize: "13px", color: A.warn, backgroundColor: A.warnSoft }}>{run.escalation}</div>}
-              {run?.hint && <p style={{ margin: 0, fontSize: "12px", color: A.primary }}>AI 給了一則提示，請看上方「分層提示」。</p>}
-
-              {run?.feedback && (
-                <div style={{ padding: "16px", borderRadius: "10px", backgroundColor: A.page, border: `1px solid ${A.line}` }}>
-                  <p style={{ margin: 0, fontSize: "12px", color: A.muted }}>這個關卡不評分，以下是 AI 的回饋</p>
-                  <p style={{ margin: "8px 0 0", fontSize: "13px", lineHeight: 1.6, color: A.ink, whiteSpace: "pre-wrap" }}>{run.feedback}</p>
-                </div>
-              )}
-
-              {run?.pass && run.pass.pass_mode !== "score" && (
-                <p style={{ margin: 0, fontSize: "13px", color: run.pass.passed ? A.primary : A.warn }}>
-                  {run.pass.passed
-                    ? "✓ 這個關卡送出作答即通過"
-                    : run.pass.awaiting_teacher
-                      ? "已送出，等老師複核後才會通過"
-                      : "這次還沒通過，請修改後再送出"}
-                </p>
-              )}
-
-              {run?.score && (
-                <div
-                  style={{
-                    padding: "16px",
-                    borderRadius: "10px",
-                    backgroundColor: run.score.passed ? A.primarySoft : A.badSoft,
-                    border: `1px solid ${run.score.passed ? A.goodLine : A.badLine}`,
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <span style={{ fontSize: "26px", fontWeight: "bold", color: run.score.passed ? A.primary : A.bad }}>
-                      {Math.round(run.score.percentage ?? run.score.total_score)} 分
-                    </span>
-                    <span style={{ fontSize: "12px", fontWeight: "bold", padding: "4px 10px", borderRadius: "9999px", color: A.onPrimary, backgroundColor: run.score.passed ? A.primary : A.bad }}>
-                      {run.pass && run.pass.pass_mode !== "score"
-                        ? "AI 分數僅供參考"
-                        : run.score.passed
-                          ? "✓ 已達通過門檻"
-                          : "✕ 尚未達標，請依回饋修改"}
-                    </span>
-                  </div>
-                  {run.score.overall_feedback && (
-                    <p style={{ margin: "10px 0 0", fontSize: "13px", lineHeight: 1.6, color: A.ink, whiteSpace: "pre-wrap" }}>{run.score.overall_feedback}</p>
-                  )}
-                  {run.score.needs_teacher_review && <p style={{ margin: "8px 0 0", fontSize: "12px", color: A.warn }}>這次 AI 評分較沒把握，老師會再複核。</p>}
-                </div>
-              )}
-
-              {run && run.dimensions.length > 0 && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                  {run.dimensions.map((d) => (
-                    <div key={d.dimension} style={{ padding: "10px 12px", borderRadius: "8px", backgroundColor: A.page, fontSize: "13px" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontWeight: "bold" }}>
-                        <span>{d.dimension}</span>
-                        <span style={{ color: A.primary }}>
-                          {d.score} / {d.max_score}
-                        </span>
-                      </div>
-                      {d.reason && <p style={{ margin: "4px 0 0", color: A.ink2, lineHeight: 1.5 }}>{d.reason}</p>}
-                      {d.evidence && <p style={{ margin: "4px 0 0", fontSize: "12px", color: A.muted }}>引用：<mark style={MARK_STYLE}>{d.evidence}</mark></p>}
-                    </div>
-                  ))}
-                </div>
-              )}
-              {isSubmitting && (
-                <p style={{ margin: 0, fontSize: "12px", color: A.muted }}>
-                  AI 評分中{run?.totalDimensions ? `（${run.dimensions.length} / ${run.totalDimensions} 個構面）` : "…"}
-                </p>
-              )}
-
-              {run && run.errors.length > 0 && (
-                <div style={{ padding: "10px 12px", borderRadius: "8px", fontSize: "13px", color: A.warn, backgroundColor: A.warnSoft, border: `1px solid ${A.warnLine}` }}>
-                  <div style={{ fontWeight: "bold", marginBottom: "4px" }}>需要留意的常見錯誤</div>
-                  {run.errors.map((err) => (
-                    <div key={err.code} style={{ marginTop: "6px" }}>
-                      <b>{err.label}</b>
-                      {err.explanation && <span style={{ color: A.warn }}>：{err.explanation}</span>}
-                      {err.evidence && <div style={{ fontSize: "12px", fontStyle: "italic", color: A.warn }}>原文：{err.evidence}</div>}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-        </div>
-
-        {/* ─── 中間：題目與作答 ─── */}
-        <div className="ws-col ws-mid" style={{ display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 }}>
-            {/* 本關任務與教學案例（從資料庫讀，不再寫死） */}
-            <div style={panel}>
-              <div style={{ fontSize: "12px", color: A.muted, marginBottom: "6px" }}>
-                關卡 {selectedStep?.step_order}：{selectedStep?.step_title}
-                {selectedStep?.ai_tools?.title && <span>・AI 助教：{selectedStep.ai_tools.title}</span>}
+          {/* 關卡說明：對話的第一則，告訴學生這一關要做什麼 */}
+          <BotTurn name={botName} note="關卡說明">
+            <div style={{ padding: "16px 18px", borderRadius: "6px", backgroundColor: A.card, border: `1px solid ${A.line}` }}>
+              <div style={{ fontFamily: TITLE_FONT, fontSize: "17px", fontWeight: 700, lineHeight: 1.5 }}>
+                第 {selectedStep?.step_order} 關：{selectedStep?.step_title}
               </div>
               {selectedStep?.ai_tools?.target_competency && (
-                <div style={{ fontSize: "13px", color: A.ink2, marginBottom: "12px" }}>練習能力：{selectedStep.ai_tools.target_competency}</div>
+                <div style={{ fontSize: "13px", color: A.muted, marginTop: "4px" }}>練習能力：{selectedStep.ai_tools.target_competency}</div>
               )}
               {caseData ? (
-                <>
-                  <span style={{ fontSize: "12px", fontWeight: "bold", color: A.primary, backgroundColor: A.primarySoft, padding: "4px 10px", borderRadius: "6px" }}>
-                    教學案例：{caseData.title}
-                  </span>
-                  <p style={{ fontSize: "14px", lineHeight: 1.7, color: A.ink, margin: "10px 0 0", whiteSpace: "pre-wrap" }}>{caseData.case_background}</p>
-                </>
-              ) : (
-                <p style={{ fontSize: "13px", color: A.warn, margin: 0 }}>讀不到教學案例，請聯絡老師確認案例已建立。</p>
-              )}
-            </div>
-
-            {/* 前面關卡依老師設定的欄位傳來的重點（#84）；沒有就不顯示 */}
-            {selectedStep && <ForwardedPanel stepId={selectedStep.id} refreshKey={progressKey} />}
-
-            {/* 作答：一個模組一個聊天室（#108），關卡是聊天室裡的階段 */}
-            {selectedStep && !moduleChatOff ? (
-              <ModuleChatRoom
-                moduleId={selectedStep.module_id}
-                stepId={selectedStep.id}
-                sessionId={sessionId}
-                disabledReason={lockReason ?? quotaBlockReason}
-                refreshKey={progressKey}
-                onEvaluationStart={() => setRun({ ...EMPTY_RUN })}
-                onEvaluationEvent={handleEvent}
-                onFinished={() => {
-                  setQuotaKey((k) => k + 1);
-                  setProgressKey((k) => k + 1);
-                }}
-                onStageChange={(stepId, manual) => {
-                  const mod = modules.find((m) => m.id === selectedStep.module_id);
-                  const next = mod?.steps.find((st) => st.id === stepId);
-                  if (!mod || !next) return;
-                  if (manual) {
-                    goToStep(mod.id, next);
-                  } else {
-                    // 剛通過自動進到下一階段：留著左邊剛剛的評分結果，只換目前階段
-                    setSelectedStep(next);
-                    if (courseId) window.history.replaceState(null, "", `?${new URLSearchParams({ course: courseId, step: next.id })}`);
-                  }
-                }}
-                onUnavailable={() => setModuleChatOff(true)}
-              />
-            ) : chat ? (
-              <ChatRoom
-                key={chat.step_id}
-                room={chat}
-                sessionId={sessionId}
-                disabledReason={lockReason ?? quotaBlockReason}
-                onEvaluationStart={() => setRun({ ...EMPTY_RUN })}
-                onEvaluationEvent={handleEvent}
-                onFinished={() => {
-                  setQuotaKey((k) => k + 1);
-                  setProgressKey((k) => k + 1);
-                }}
-              />
-            ) : (
-            <div style={panel}>
-              <h3 style={{ fontFamily: TITLE_FONT, fontSize: "14px", fontWeight: "bold", margin: "0 0 10px 0" }}>你的作答</h3>
-              {piiWarning && (
-                <div style={{ marginBottom: "10px", padding: "10px 12px", borderRadius: "8px", fontSize: "13px", color: A.bad, backgroundColor: A.badSoft, border: `1px solid ${A.badLine}` }}>
-                  {piiWarning}
+                <div style={{ marginTop: "12px", padding: "12px 14px", borderRadius: "6px", backgroundColor: A.page, borderLeft: `3px solid ${A.primary}` }}>
+                  <div style={{ fontSize: "12px", fontWeight: 700, color: A.primary }}>教學案例：{caseData.title}</div>
+                  {/* 閱讀區：明體、15px、行高 1.9（UI_STYLE §2） */}
+                  <p style={{ fontFamily: TITLE_FONT, fontSize: "15px", lineHeight: 1.9, color: A.ink, margin: "6px 0 0", whiteSpace: "pre-wrap" }}>{caseData.case_background}</p>
                 </div>
+              ) : (
+                <p style={{ fontSize: "13px", color: A.warn, margin: "10px 0 0" }}>讀不到教學案例，請聯絡老師確認案例已建立。</p>
               )}
-              <textarea
-                value={studentAnswer}
-                onChange={(e) => setStudentAnswer(e.target.value)}
-                maxLength={MAX_ANSWER_CHARS}
-                placeholder="請依案例情境完成本關卡的撰寫…"
-                style={{ width: "100%", height: "220px", boxSizing: "border-box", padding: "12px", borderRadius: "8px", border: `1px solid ${A.line}`, backgroundColor: A.input, color: A.ink, fontSize: "14px", lineHeight: 1.6, resize: "vertical", outline: "none" }}
-              />
-              <div style={{ fontSize: "11px", color: A.muted, margin: "6px 0 12px" }}>
-                字數：{studentAnswer.length} / {MAX_ANSWER_CHARS}・請勿輸入真實姓名、電話、身分證字號等個資
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
-                {lockReason ? (
-                  <span style={{ fontSize: "12px", color: A.muted }}>{lockReason}</span>
-                ) : (
-                  <QuotaBadge state={quotaState} />
-                )}
-                <button
-                  onClick={handleSubmit}
-                  disabled={submitDisabled}
-                  title={lockReason ?? quotaBlockReason}
-                  style={{
-                    flexShrink: 0,
-                    whiteSpace: "nowrap",
-                    padding: "10px 22px",
-                    borderRadius: "8px",
-                    border: "none",
-                    backgroundColor: submitDisabled ? A.faint : A.primary,
-                    color: A.onPrimary,
-                    fontSize: "13px",
-                    fontWeight: "bold",
-                    cursor: submitDisabled ? "not-allowed" : "pointer",
-                  }}
-                >
-                  {isSubmitting ? "AI 評分中…" : "送出作答並評分"}
-                </button>
-              </div>
+              <p style={{ fontSize: "14px", lineHeight: 1.7, color: A.ink2, margin: "12px 0 0" }}>
+                {useModuleChat || chat
+                  ? "和下面的機器人討論這個案例，想清楚後按「送出評分」，評分機器人會看這個階段的對話給你回饋。"
+                  : "請依案例寫下你的作答，送出後會逐項評分並給你回饋；可以依回饋修改後再送出。卡住時可以按「我需要提示」。"}
+              </p>
             </div>
-            )}
-                    {/* 題目切換：取代原本左側的關卡清單 */}
-            <StepNav
-              position={stepPos}
-              total={flatSteps.length}
-              prev={prevItem}
-              next={nextItem}
-              nextLockedReason={nextLockedReason}
-              justPassed={(run?.pass ? run.pass.passed : Boolean(run?.score?.passed)) || (selectedStep ? statusByStep[selectedStep.id] === "passed" : false)}
-              onGo={(item) => goToStep(item.moduleId, item.step)}
-              onOverview={() => router.push(backHref)}
-              overviewLabel={courseId ? "回到課程簡介" : "回到自主探索"}
-            />
-        </div>
+          </BotTurn>
 
-        {/* ─── 右邊：AI 助教記得你、作答紀錄、跨步驟檢核 ─── */}
-        <div className="ws-col ws-right" style={{ display: "flex", flexDirection: "column", gap: "16px", minWidth: 0 }}>
+          {/* 前面關卡依老師設定的欄位傳來的重點（#84）；沒有就不顯示 */}
+          {selectedStep && <ForwardedPanel stepId={selectedStep.id} refreshKey={progressKey} />}
+
+          {/* 作答：一個模組一個聊天室（#108），關卡是聊天室裡的階段 */}
+          {selectedStep && useModuleChat ? (
+            <ModuleChatRoom
+              moduleId={selectedStep.module_id}
+              stepId={selectedStep.id}
+              sessionId={sessionId}
+              disabledReason={lockReason ?? quotaBlockReason}
+              footnote={lockReason ? <span>{lockReason}</span> : <QuotaBadge state={quotaState} />}
+              refreshKey={progressKey}
+              onEvaluationStart={() => setRun({ ...EMPTY_RUN })}
+              onEvaluationEvent={handleEvent}
+              onFinished={() => {
+                setQuotaKey((k) => k + 1);
+                setProgressKey((k) => k + 1);
+              }}
+              onStageChange={(stepId, manual) => {
+                const mod = modules.find((m) => m.id === selectedStep.module_id);
+                const next = mod?.steps.find((st) => st.id === stepId);
+                if (!mod || !next) return;
+                if (manual) {
+                  goToStep(mod.id, next);
+                } else {
+                  // 剛通過自動進到下一階段：留著剛剛的評分結果，只換目前階段
+                  setSelectedStep(next);
+                  if (courseId) window.history.replaceState(null, "", `?${new URLSearchParams({ course: courseId, step: next.id })}`);
+                }
+              }}
+              onUnavailable={() => setModuleChatOff(true)}
+            />
+          ) : chat ? (
+            <ChatRoom
+              key={chat.step_id}
+              room={chat}
+              sessionId={sessionId}
+              disabledReason={lockReason ?? quotaBlockReason}
+              footnote={lockReason ? <span>{lockReason}</span> : <QuotaBadge state={quotaState} />}
+              onEvaluationStart={() => setRun({ ...EMPTY_RUN })}
+              onEvaluationEvent={handleEvent}
+              onFinished={() => {
+                setQuotaKey((k) => k + 1);
+                setProgressKey((k) => k + 1);
+              }}
+            />
+          ) : (
+            <>
+              {timeline.map((it, i) =>
+                it.kind === "answer" ? (
+                  <StudentTurn key={i} label="你的作答">{it.text}</StudentTurn>
+                ) : it.kind === "hint" ? (
+                  <BotTurn key={i} name={botName} note="提示">
+                    <HintCard hint={it.hint} />
+                  </BotTurn>
+                ) : (
+                  <BotTurn key={i} name={botName} note="評分與回饋">
+                    <RunResultCard run={it.run} />
+                  </BotTurn>
+                )
+              )}
+
+              {run && (
+                <BotTurn name={botName} note="評分與回饋">
+                  <RunResultCard run={run} streaming={isSubmitting} />
+                  {!isSubmitting && stepPassed && nextItem && !nextLockedReason && (
+                    <button onClick={() => goToStep(nextItem.moduleId, nextItem.step)} style={{ ...BTN_PRIMARY, marginTop: "12px", minHeight: "40px" }}>
+                      前往下一題：{nextItem.step.step_title} →
+                    </button>
+                  )}
+                </BotTurn>
+              )}
+
+              {hintMessage && <p style={{ margin: "0 0 0 40px", fontSize: "13px", color: A.muted }}>{hintMessage}</p>}
+              {/* 捲動時留出底部輸入框的高度，最後一則才不會被蓋住 */}
+              <div ref={threadEndRef} style={{ scrollMarginBottom: "var(--composer-h, 220px)" }} />
+
+              <Composer
+                value={studentAnswer}
+                onChange={(v) => {
+                  setStudentAnswer(v);
+                  if (piiWarning) setPiiWarning("");
+                }}
+                onSend={handleSubmit}
+                sendLabel={isSubmitting ? "評分中…" : "送出作答"}
+                sendDisabled={submitDisabled || !studentAnswer.trim()}
+                enterToSend={false}
+                minHeight={96}
+                maxLength={MAX_ANSWER_CHARS}
+                placeholder={lockReason ?? quotaBlockReason ?? "依案例寫下你的作答（Enter 換行，Ctrl+Enter 送出）"}
+                warning={piiWarning}
+                tools={
+                  <>
+                    <ToolChip onClick={handleRevealHint} disabled={hintDisabled} title={hintTitle}>
+                      {isLoadingHint ? "取得提示中…" : `我需要提示${hintStatus?.total_levels != null ? `（${hintStatus.hints_used} / ${hintStatus.total_levels}）` : ""}`}
+                    </ToolChip>
+                    {lastAnswer && lastAnswer !== studentAnswer && (
+                      <ToolChip onClick={() => setStudentAnswer(lastAnswer)} title="把上一次送出的內容放回輸入框，接著修改">
+                        帶入上一次作答
+                      </ToolChip>
+                    )}
+                  </>
+                }
+                footnote={
+                  <>
+                    {lockReason ? <span>{lockReason}</span> : <QuotaBadge state={quotaState} />}
+                    <span>・{studentAnswer.length} / {MAX_ANSWER_CHARS} 字・請勿輸入真實姓名、電話等個資</span>
+                  </>
+                }
+              />
+            </>
+          )}
+        </section>
+
+        {/* 開抽屜的圖示：固定在右上角（頁首下方） */}
+        <button
+          type="button"
+          onClick={() => setSideOpen(true)}
+          aria-label="打開作答紀錄與 AI 記憶"
+          aria-expanded={sideOpen}
+          title="作答紀錄與 AI 記憶"
+          className="ws-side-toggle"
+          style={{
+            position: "fixed",
+            top: "128px",
+            right: "20px",
+            zIndex: 30,
+            width: "44px",
+            height: "44px",
+            borderRadius: "8px",
+            border: `1px solid ${A.line}`,
+            backgroundColor: A.card,
+            color: A.ink2,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            cursor: "pointer",
+          }}
+        >
+          {/* 側欄圖示（線條） */}
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M15 4v16" />
+            <path d="M18 9h0.01M18 12h0.01" />
+          </svg>
+          {history.length > 0 && (
+            <span style={{ position: "absolute", top: "-6px", right: "-6px", minWidth: "18px", height: "18px", padding: "0 5px", boxSizing: "border-box", borderRadius: "9999px", fontSize: "11px", fontWeight: 700, lineHeight: "18px", textAlign: "center", color: A.onPrimary, backgroundColor: A.primary }}>
+              {history.length}
+            </span>
+          )}
+        </button>
+
+        {/* 抽屜外的半透明底：點一下收起 */}
+        <div
+          aria-hidden="true"
+          onClick={() => setSideOpen(false)}
+          style={{ position: "fixed", inset: 0, zIndex: 39, backgroundColor: A.overlay, opacity: sideOpen ? 1 : 0, pointerEvents: sideOpen ? "auto" : "none", transition: "opacity 0.2s" }}
+        />
+
+        {/* 右側抽屜：AI 助教記得你、作答紀錄、跨步驟檢核（一直掛著，收起時移到畫面外，記憶與紀錄照常更新） */}
+        <aside
+          className="ws-side"
+          aria-label="作答紀錄與 AI 記憶"
+          aria-hidden={!sideOpen}
+          inert={!sideOpen}
+          style={{
+            position: "fixed",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 40,
+            width: "min(380px, 92vw)",
+            boxSizing: "border-box",
+            overflowY: "auto",
+            padding: "16px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "16px",
+            backgroundColor: A.page,
+            borderLeft: `1px solid ${A.line}`,
+            transform: sideOpen ? "translateX(0)" : "translateX(100%)",
+            transition: "transform 0.25s ease",
+          }}
+        >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 style={{ fontFamily: TITLE_FONT, fontSize: "17px", fontWeight: 700, margin: 0 }}>作答紀錄與 AI 記憶</h2>
+              <button
+                type="button"
+                onClick={() => setSideOpen(false)}
+                aria-label="收起"
+                style={{ padding: "5px 12px", borderRadius: "8px", border: `1px solid ${A.line}`, backgroundColor: A.card, color: A.ink, fontSize: "13px", cursor: "pointer" }}
+              >
+                收起 →
+              </button>
+            </div>
             {/* 機器人記憶：送出後（progressKey 變動）重新讀 */}
             {selectedStep && <BotMemoryPanel stepId={selectedStep.id} refreshKey={progressKey} panelStyle={panel} />}
 
@@ -1009,24 +968,22 @@ function StudentWorkspace() {
                 </div>
               )}
             </div>
-        </div>
-
+        </aside>
       </main>
       )}
 
       <style>{`
-        /* 寬螢幕：三欄（左：提示與評分｜中：題目與作答｜右：記憶與紀錄） */
-        .ws-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.9fr); }
-        .ws-left { order: 1; } .ws-mid { order: 2; } .ws-right { order: 3; }
-        /* 筆電：題目與作答佔滿上方，提示評分與記憶紀錄並排在下方 */
-        @media (max-width: 1200px) {
-          .ws-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-          .ws-mid { order: 0; grid-column: 1 / span 2; }
-        }
-        /* 手機：單欄，題目與作答在最上面 */
+        @media (prefers-reduced-motion: reduce) { .ws-side { transition: none !important; } }
+        .ws-side-toggle:hover { border-color: ${A.primary} !important; color: ${A.primary} !important; }
+        .chat-dots { display: inline-flex; gap: 3px; }
+        .chat-dots i { width: 6px; height: 6px; border-radius: 9999px; background: ${A.muted}; animation: chatdot 1s infinite ease-in-out; }
+        .chat-dots i:nth-child(2) { animation-delay: 0.15s; }
+        .chat-dots i:nth-child(3) { animation-delay: 0.3s; }
+        @keyframes chatdot { 0%, 80%, 100% { opacity: 0.3; } 40% { opacity: 1; } }
+        /* 頁首在窄螢幕會變兩列，抽屜按鈕跟著往下 */
         @media (max-width: 760px) {
-          .ws-grid { grid-template-columns: minmax(0, 1fr); }
-          .ws-mid { grid-column: auto; }
+          .ws-grid { padding: 0 12px !important; }
+          .ws-side-toggle { top: auto !important; bottom: calc(var(--composer-h, 200px) + 8px); right: 12px !important; }
         }
       `}</style>
 
