@@ -83,9 +83,9 @@ export default function ModuleChatRoom({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moduleId, stepId, refreshKey, advanceFrom]);
 
-  if (error) return <div style={box}><p style={{ margin: 0, fontSize: "13px", color: "#a3361f" }}>{error}</p></div>;
-  if (!data) return <div style={box}><p style={{ margin: 0, fontSize: "13px", color: "#6b6255" }}>聊天室載入中…</p></div>;
-  if (!data.room) return <div style={box}><p style={{ margin: 0, fontSize: "13px", color: "#6b6255" }}>這個模組還沒有任何階段。</p></div>;
+  if (error) return <div style={box}><p style={{ margin: 0, fontSize: "13px", color: A.bad }}>{error}</p></div>;
+  if (!data) return <div style={box}><p style={{ margin: 0, fontSize: "13px", color: A.muted }}>聊天室載入中…</p></div>;
+  if (!data.room) return <div style={box}><p style={{ margin: 0, fontSize: "13px", color: A.muted }}>這個模組還沒有任何階段。</p></div>;
 
   const passedRequired = data.stages.filter((s) => s.is_required && s.passed).length;
   const required = data.stages.filter((s) => s.is_required).length;
@@ -145,10 +145,10 @@ export default function ModuleChatRoom({
 }
 
 const box: React.CSSProperties = {
-  backgroundColor: "#fbf8f1",
+  backgroundColor: A.card,
   borderRadius: "6px",
   padding: "16px",
-  border: "1px solid #e4dccb",
+  border: `1px solid ${A.line}`,
 };
 
 function stageChip(current: boolean, passed: boolean, locked: boolean): React.CSSProperties {
