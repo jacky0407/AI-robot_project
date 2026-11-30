@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS public.ai_tools (
     system_prompt TEXT NOT NULL,           -- 詳細系統指令
     teaching_strategy JSONB DEFAULT '{}'::jsonb, -- 教學策略 (引導時點、提示層級設定)
     rubric_criteria JSONB DEFAULT '[]'::jsonb,   -- Rubric 評分規準與構面（max_score 為配分/權重）
-    scale_type TEXT CHECK (scale_type IN ('4_point', '5_point', '100_point', 'pass_fail')) DEFAULT '4_point',
+    scale_type TEXT CONSTRAINT ai_tools_scale_type_check CHECK (scale_type IN ('3_point', '4_point', '5_point', '6_point', '7_point', '100_point', 'pass_fail')) DEFAULT '4_point',  -- 3～7 級：migration 032
     error_taxonomy JSONB DEFAULT '[]'::jsonb,    -- 錯誤分類定義
     max_cost_limit FLOAT DEFAULT 0.5,      -- 單次任務成本上限 ($)
     version INT NOT NULL DEFAULT 1,        -- 每次修改 + 1，每一版的內容存在 ai_tool_versions（migration 022）
