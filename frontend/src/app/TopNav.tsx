@@ -72,6 +72,7 @@ export default function TopHeader({
   homeHref,
   badge,
   narrowAt = 760,
+  onSignOut,
 }: {
   tabs: TopTab[];
   active?: string;
@@ -79,12 +80,14 @@ export default function TopHeader({
   homeHref: string;
   badge?: string; // 系統名稱旁的小字，例如「教師後台」
   narrowAt?: number; // 畫面比這個窄時，頁籤排到第二列
+  onSignOut?: () => void; // 登出時要清掉的暫存（例如教師端記住的身分）
 }) {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
+    onSignOut?.();
     router.push("/");
     router.refresh();
   };
