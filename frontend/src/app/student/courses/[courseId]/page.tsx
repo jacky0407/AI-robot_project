@@ -286,17 +286,18 @@ export default function CourseOverviewPage() {
 
       <style>{`
         .ov-page { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
-        .ov-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
-        .ov-left { overflow-y: auto; padding: 24px; border-right: 1px solid ${A.line}; }
-        .ov-right { overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+        /* 兩欄收在置中的 1180px 內，左右留白，不貼著畫面邊緣 */
+        .ov-main { flex: 1; min-height: 0; width: 100%; max-width: 1180px; margin: 0 auto; box-sizing: border-box; padding: 0 40px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
+        .ov-left { overflow-y: auto; padding: 32px 0; }
+        .ov-right { overflow-y: auto; padding: 32px 4px; display: flex; flex-direction: column; gap: 16px; }
         .step-row { background-color: transparent; border-radius: 6px; transition: background-color 0.15s; }
         .step-row:not(:disabled):hover { background-color: ${A.hover}; }
         /* 窄畫面：上下排，整頁捲動；手機拿掉「作答 →」讓標題有空間 */
         @media (max-width: 900px) {
           .ov-page { height: auto; min-height: 100dvh; overflow: visible; }
-          .ov-main { display: block; }
-          .ov-left { overflow: visible; padding: 20px 16px 0; border-right: none; }
-          .ov-right { overflow: visible; padding: 20px 16px 28px; }
+          .ov-main { display: block; padding: 0 16px; }
+          .ov-left { overflow: visible; padding: 20px 0 0; }
+          .ov-right { overflow: visible; padding: 20px 0 28px; }
         }
         @media (max-width: 640px) {
           .step-go { display: none; }
