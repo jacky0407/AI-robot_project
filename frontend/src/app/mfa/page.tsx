@@ -13,6 +13,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/utils/supabase/client'
 import { safeNext } from '@/utils/redirect'
 import { APP_ICON, APP_NAME, APP_NAME_ZH } from '../brand'
+import { A, BODY_FONT, TITLE_FONT } from "../theme";
 
 type Mode = 'loading' | 'enroll' | 'verify' | 'error'
 
@@ -21,11 +22,11 @@ const card: React.CSSProperties = {
   maxWidth: '440px',
   padding: '28px',
   borderRadius: '16px',
-  backgroundColor: '#1e293b',
-  border: '1px solid rgba(255,255,255,0.1)',
+  backgroundColor: A.card,
+  border: `1px solid ${A.line}`,
   boxSizing: 'border-box',
 }
-const hint: React.CSSProperties = { margin: 0, fontSize: '13px', color: '#94a3b8', lineHeight: 1.7 }
+const hint: React.CSSProperties = { margin: 0, fontSize: '13px', color: A.muted, lineHeight: 1.7 }
 
 export default function MfaPage() {
   return (
@@ -128,24 +129,24 @@ function Mfa() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 16px', backgroundColor: '#0f172a', color: '#f8fafc', fontFamily: 'sans-serif', colorScheme: 'dark' }}>
+    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 16px', backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
       <div style={card}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '18px' }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={APP_ICON} alt="" width={36} height={36} />
           <div>
-            <div style={{ fontSize: '15px', fontWeight: 'bold' }}>{APP_NAME_ZH}</div>
-            <div style={{ fontSize: '11px', color: '#4ade80' }}>教師端兩步驟驗證</div>
+            <div style={{ fontSize: '15px', fontWeight: 700 }}>{APP_NAME_ZH}</div>
+            <div style={{ fontSize: '11px', color: A.primary }}>教師端兩步驟驗證</div>
           </div>
         </div>
 
         {mode === 'loading' && <p style={hint}>載入中…</p>}
 
-        {mode === 'error' && <p style={{ ...hint, color: '#fca5a5' }}>{errorMsg}</p>}
+        {mode === 'error' && <p style={{ ...hint, color: A.bad }}>{errorMsg}</p>}
 
         {mode === 'enroll' && (
           <>
-            <h1 style={{ fontSize: '18px', margin: '0 0 8px' }}>設定兩步驟驗證</h1>
+            <h1 style={{ fontFamily: TITLE_FONT, fontSize: '18px', margin: '0 0 8px' }}>設定兩步驟驗證</h1>
             <p style={hint}>為了保護學生資料，教師端第一次使用前要完成設定，只需要做一次。</p>
             <ol style={{ ...hint, paddingLeft: '20px', margin: '12px 0' }}>
               <li>在手機安裝「Google Authenticator」或「Microsoft Authenticator」（免費）。</li>
@@ -156,14 +157,14 @@ function Mfa() {
               <div style={{ display: 'flex', justifyContent: 'center', margin: '8px 0 12px' }}>
                 {/* QR code 是 Supabase 產生的 data URL（SVG），只顯示這一次 */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={qrCode} alt="兩步驟驗證 QR code" width={180} height={180} style={{ backgroundColor: '#fff', padding: '8px', borderRadius: '8px' }} />
+                <img src={qrCode} alt="兩步驟驗證 QR code" width={180} height={180} style={{ backgroundColor: '#ffffff', padding: '8px', borderRadius: '8px' }} />
               </div>
             )}
             <details style={{ ...hint, marginBottom: '12px' }}>
               <summary style={{ cursor: 'pointer' }}>無法掃描？改用手動輸入金鑰</summary>
               <p style={{ ...hint, marginTop: '6px' }}>
                 在 App 選「輸入設定金鑰」，帳戶名稱隨意，金鑰輸入：
-                <code style={{ display: 'block', marginTop: '4px', padding: '6px 8px', borderRadius: '6px', backgroundColor: '#0f172a', color: '#e2e8f0', wordBreak: 'break-all' }}>{secret}</code>
+                <code style={{ display: 'block', marginTop: '4px', padding: '6px 8px', borderRadius: '6px', backgroundColor: A.page, color: A.ink, wordBreak: 'break-all' }}>{secret}</code>
               </p>
             </details>
           </>
@@ -171,7 +172,7 @@ function Mfa() {
 
         {mode === 'verify' && (
           <>
-            <h1 style={{ fontSize: '18px', margin: '0 0 8px' }}>輸入驗證碼</h1>
+            <h1 style={{ fontFamily: TITLE_FONT, fontSize: '18px', margin: '0 0 8px' }}>輸入驗證碼</h1>
             <p style={{ ...hint, marginBottom: '12px' }}>打開手機的驗證器 App，輸入目前顯示的 6 位數字（每 30 秒會換一次）。</p>
           </>
         )}
@@ -186,13 +187,13 @@ function Mfa() {
               placeholder="6 位數驗證碼"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-              style={{ padding: '10px 12px', fontSize: '20px', letterSpacing: '6px', textAlign: 'center', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.2)', backgroundColor: '#0f172a', color: '#f8fafc' }}
+              style={{ padding: '10px 12px', fontSize: '20px', letterSpacing: '6px', textAlign: 'center', borderRadius: '8px', border: `1px solid ${A.line}`, backgroundColor: A.page, color: A.ink }}
             />
-            {errorMsg && <p style={{ ...hint, color: '#fca5a5' }}>{errorMsg}</p>}
+            {errorMsg && <p style={{ ...hint, color: A.bad }}>{errorMsg}</p>}
             <button
               type="submit"
               disabled={busy || code.length !== 6}
-              style={{ padding: '10px', borderRadius: '8px', border: 'none', backgroundColor: '#16a34a', color: '#fff', fontWeight: 'bold', fontSize: '14px', cursor: busy ? 'not-allowed' : 'pointer', opacity: busy || code.length !== 6 ? 0.5 : 1 }}
+              style={{ padding: '10px', borderRadius: '8px', border: 'none', backgroundColor: A.primary, color: A.onPrimary, fontWeight: 700, fontSize: '14px', cursor: busy ? 'not-allowed' : 'pointer', opacity: busy || code.length !== 6 ? 0.5 : 1 }}
             >
               {busy ? '驗證中…' : mode === 'enroll' ? '完成設定' : '確認'}
             </button>
@@ -201,7 +202,7 @@ function Mfa() {
 
         <p style={{ ...hint, marginTop: '16px', fontSize: '12px' }}>
           換手機：用 App 的「轉移帳戶」搬到新手機。手機遺失：請聯絡平台管理者重設。
-          <button onClick={handleSignOut} style={{ marginLeft: '8px', background: 'none', border: 'none', color: '#38bdf8', cursor: 'pointer', fontSize: '12px', padding: 0 }}>
+          <button onClick={handleSignOut} style={{ marginLeft: '8px', background: 'none', border: 'none', color: A.primary, cursor: 'pointer', fontSize: '12px', padding: 0 }}>
             登出
           </button>
         </p>

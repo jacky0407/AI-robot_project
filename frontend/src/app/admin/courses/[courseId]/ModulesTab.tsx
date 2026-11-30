@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/utils/api";
 import { type AssignedModule, errorText, input, pill, smallBtn } from "../shared";
 import ModuleEditor, { type ModuleSummary, type Tool } from "./ModuleEditor";
+import { A, TITLE_FONT } from "../../../theme";
 
 type ModuleTemplate = { id: string; title: string; description?: string | null; can_delete?: boolean };
 
@@ -199,38 +200,38 @@ export default function ModulesTab({
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", marginBottom: "16px" }}>
-        <div>
-          <h2 style={{ fontSize: "16px", fontWeight: "bold", margin: "0 0 4px" }}>模組管理</h2>
-          <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 260px" }}>
+          <h2 style={{ fontFamily: TITLE_FONT, fontSize: "16px", fontWeight: 700, margin: "0 0 4px" }}>模組管理</h2>
+          <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>
             模組是一組依序完成的關卡，每一關使用一個機器人。學生進入課程後會依這裡的順序看到模組與關卡。
           </p>
         </div>
         {!showCreate && (
-          <button onClick={() => setShowCreate(true)} style={{ ...smallBtn, flexShrink: 0, padding: "7px 14px", backgroundColor: "#16a34a", color: "#fff", border: "none", fontWeight: "bold" }}>
+          <button onClick={() => setShowCreate(true)} style={{ ...smallBtn, flexShrink: 0, padding: "7px 14px", backgroundColor: A.primary, color: A.onPrimary, border: "none", fontWeight: 700 }}>
             ＋ 建立新模組
           </button>
         )}
       </div>
 
       {showCreate && (
-        <form onSubmit={handleCreate} style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "14px", marginBottom: "14px", borderRadius: "8px", border: "1px dashed rgba(74,222,128,0.45)" }}>
+        <form onSubmit={handleCreate} style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "14px", marginBottom: "14px", borderRadius: "8px", border: `1px dashed ${A.goodLine}` }}>
           <input autoFocus required maxLength={100} placeholder="模組名稱，例如：學前 IEP 逐步撰寫" value={createForm.title} onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })} style={input} />
           <textarea rows={2} maxLength={1000} placeholder="模組說明（選填，學生在課程簡介會看到）" value={createForm.description} onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })} style={{ ...input, resize: "vertical" }} />
           <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-            <button type="submit" disabled={busy || !createForm.title.trim()} style={{ ...smallBtn, backgroundColor: "#16a34a", color: "#fff", border: "none", opacity: busy || !createForm.title.trim() ? 0.5 : 1 }}>
+            <button type="submit" disabled={busy || !createForm.title.trim()} style={{ ...smallBtn, backgroundColor: A.primary, color: A.onPrimary, border: "none", opacity: busy || !createForm.title.trim() ? 0.5 : 1 }}>
               建立並加入這門課
             </button>
             <button type="button" onClick={() => setShowCreate(false)} style={smallBtn}>
               取消
             </button>
-            <span style={{ fontSize: "11px", color: "#64748b" }}>新模組先是「未發布」，排好關卡再發布。</span>
+            <span style={{ fontSize: "11px", color: A.muted }}>新模組先是「未發布」，排好關卡再發布。</span>
           </div>
         </form>
       )}
 
-      <div style={{ display: "flex", gap: "8px", marginBottom: "14px" }}>
-        <select value={toAssign} onChange={(e) => setToAssign(e.target.value)} style={{ ...input, flex: 1, width: "auto", backgroundColor: "#0f172a" }}>
+      <div style={{ display: "flex", gap: "8px", marginBottom: "14px", flexWrap: "wrap" }}>
+        <select value={toAssign} onChange={(e) => setToAssign(e.target.value)} style={{ ...input, flex: "1 1 220px", width: "auto", minWidth: 0 }}>
           <option value="">{options.length ? "加入已有的模組（其他課程建立的也可以用）…" : "沒有其他可加入的模組"}</option>
           {options.map((m) => (
             <option key={m.id} value={m.id}>
@@ -242,7 +243,7 @@ export default function ModulesTab({
         <button
           disabled={busy || !toAssign}
           onClick={handleAssign}
-          style={{ ...smallBtn, padding: "7px 16px", backgroundColor: "#16a34a", color: "#fff", border: "none", fontWeight: "bold", opacity: busy || !toAssign ? 0.5 : 1 }}
+          style={{ ...smallBtn, padding: "7px 16px", backgroundColor: A.primary, color: A.onPrimary, border: "none", fontWeight: 700, opacity: busy || !toAssign ? 0.5 : 1 }}
         >
           加入
         </button>
@@ -250,7 +251,7 @@ export default function ModulesTab({
 
       {templates.length > 0 && (
         <div style={{ display: "flex", gap: "8px", marginBottom: "14px", flexWrap: "wrap" }}>
-          <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} style={{ ...input, flex: 1, width: "auto", minWidth: "200px", backgroundColor: "#0f172a" }}>
+          <select value={templateId} onChange={(e) => setTemplateId(e.target.value)} style={{ ...input, flex: 1, width: "auto", minWidth: "200px", backgroundColor: A.page }}>
             <option value="">從模組範本建立新模組…</option>
             {templates.map((t) => (
               <option key={t.id} value={t.id}>
@@ -261,22 +262,22 @@ export default function ModulesTab({
           <button
             disabled={busy || !templateId}
             onClick={handleUseTemplate}
-            style={{ ...smallBtn, padding: "7px 16px", backgroundColor: "#16a34a", color: "#fff", border: "none", fontWeight: "bold", opacity: busy || !templateId ? 0.5 : 1 }}
+            style={{ ...smallBtn, padding: "7px 16px", backgroundColor: A.primary, color: A.onPrimary, border: "none", fontWeight: 700, opacity: busy || !templateId ? 0.5 : 1 }}
           >
             建立並加入這門課
           </button>
           {templates.find((t) => t.id === templateId)?.can_delete && (
-            <button disabled={busy} onClick={handleDeleteTemplate} style={{ ...smallBtn, color: "#f87171" }}>
+            <button disabled={busy} onClick={handleDeleteTemplate} style={{ ...smallBtn, color: A.bad }}>
               刪除範本
             </button>
           )}
         </div>
       )}
 
-      {msg && <p style={{ fontSize: "12px", margin: "0 0 12px", color: /失敗|無法/.test(msg) ? "#fca5a5" : "#86efac" }}>{msg}</p>}
+      {msg && <p style={{ fontSize: "12px", margin: "0 0 12px", color: /失敗|無法/.test(msg) ? A.bad : A.primary }}>{msg}</p>}
 
-      {assigned === null && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>載入中…</p>}
-      {assigned?.length === 0 && <p style={{ fontSize: "13px", color: "#fbbf24", margin: 0 }}>這門課還沒有模組，學生進入課程後會看不到任何練習。請建立新模組或加入已有的模組。</p>}
+      {assigned === null && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>載入中…</p>}
+      {assigned?.length === 0 && <p style={{ fontSize: "13px", color: A.warn, margin: 0 }}>這門課還沒有模組，學生進入課程後會看不到任何練習。請建立新模組或加入已有的模組。</p>}
 
       <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "10px" }}>
         {assigned?.map((m, i) => {
@@ -284,18 +285,18 @@ export default function ModulesTab({
           const open = openId === m.module_id;
           const published = summary?.is_published ?? m.is_published;
           return (
-            <li key={m.module_id} style={{ borderRadius: "10px", border: `1px solid ${open ? "rgba(74,222,128,0.45)" : "rgba(255,255,255,0.08)"}`, backgroundColor: "rgba(255,255,255,0.03)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "12px" }}>
-                <span style={{ display: "flex", alignItems: "center", gap: "8px 10px", minWidth: 0, flexWrap: "wrap", fontSize: "13px" }}>
-                  <span style={{ flexShrink: 0, width: "24px", height: "24px", borderRadius: "9999px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "12px", fontWeight: "bold", backgroundColor: "rgba(255,255,255,0.08)", color: "#cbd5e1" }}>
+            <li key={m.module_id} style={{ borderRadius: "10px", border: `1px solid ${open ? A.goodLine : A.page}`, backgroundColor: A.page }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", padding: "12px", flexWrap: "wrap" }}>
+                <span style={{ display: "flex", alignItems: "center", gap: "8px 10px", minWidth: 0, flex: "1 1 220px", flexWrap: "wrap", fontSize: "13px" }}>
+                  <span style={{ flexShrink: 0, width: "24px", height: "24px", borderRadius: "9999px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "12px", fontWeight: 700, backgroundColor: A.page, color: A.ink2 }}>
                     {i + 1}
                   </span>
                   <b>{summary?.title ?? m.title ?? "（未命名模組）"}</b>
-                  {published ? <span style={pill("#4ade80", "rgba(34,197,94,0.15)")}>已發布</span> : <span style={pill("#fbbf24", "rgba(245,158,11,0.15)")}>未發布，學生暫時看不到</span>}
-                  {summary && <span style={{ fontSize: "12px", color: "#94a3b8" }}>{summary.active_step_count} 關</span>}
+                  {published ? <span style={pill(A.primary, A.primarySoft)}>已發布</span> : <span style={pill(A.warn, A.warnSoft)}>未發布，學生暫時看不到</span>}
+                  {summary && <span style={{ fontSize: "12px", color: A.muted }}>{summary.active_step_count} 關</span>}
                 </span>
                 <span style={{ display: "flex", gap: "6px", flexShrink: 0, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                  <button onClick={() => setOpenId(open ? null : m.module_id)} style={{ ...smallBtn, ...(open ? { backgroundColor: "#16a34a", color: "#fff", border: "none" } : {}) }}>
+                  <button onClick={() => setOpenId(open ? null : m.module_id)} style={{ ...smallBtn, ...(open ? { backgroundColor: A.primary, color: A.onPrimary, border: "none" } : {}) }}>
                     {open ? "收合" : "編輯關卡"}
                   </button>
                   <button disabled={busy} onClick={() => handleCopy(m)} title="複製成一個新的未發布模組（關卡設定一起複製，學生作答不會複製）" style={smallBtn}>
@@ -304,13 +305,13 @@ export default function ModulesTab({
                   <button disabled={busy} onClick={() => handleSaveTemplate(m, summary?.title ?? m.title ?? "")} title="把目前的關卡設定存成範本" style={smallBtn}>
                     存成範本
                   </button>
-                  <button disabled={busy} onClick={() => unassign(m)} title="這門課不再使用這個模組（模組本身不會被刪除）" style={{ ...smallBtn, color: "#f87171" }}>
+                  <button disabled={busy} onClick={() => unassign(m)} title="這門課不再使用這個模組（模組本身不會被刪除）" style={{ ...smallBtn, color: A.bad }}>
                     移出課程
                   </button>
                 </span>
               </div>
               {open && (
-                <div style={{ padding: "14px 12px", borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+                <div style={{ padding: "14px 12px", borderTop: `1px solid ${A.page}` }}>
                   <ModuleEditor
                     moduleId={m.module_id}
                     tools={tools}

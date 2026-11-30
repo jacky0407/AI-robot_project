@@ -12,6 +12,7 @@ import AdminHeader from "../courses/AdminHeader";
 import { errorText, input, panel, pill, smallBtn } from "../courses/shared";
 import { apiFetch } from "@/utils/api";
 import { createClient } from "@/utils/supabase/client";
+import { A, BODY_FONT, TITLE_FONT } from "../../theme";
 
 type Action = "disable" | "enable" | "deidentify" | "delete" | "restore";
 type Status = "active" | "disabled" | "deidentified" | "pending_deletion";
@@ -32,10 +33,10 @@ type Account = {
 
 const ROLE_LABEL: Record<string, string> = { owner: "教授", assistant: "助理", student: "學生", explorer: "自主探索" };
 const STATUS_COLOR: Record<Status, [string, string]> = {
-  active: ["#4ade80", "rgba(34,197,94,0.15)"],
-  disabled: ["#fbbf24", "rgba(245,158,11,0.15)"],
-  deidentified: ["#93c5fd", "rgba(59,130,246,0.15)"],
-  pending_deletion: ["#f87171", "rgba(239,68,68,0.15)"],
+  active: [A.primary, A.primarySoft],
+  disabled: [A.warn, A.warnSoft],
+  deidentified: [A.muted, A.page],
+  pending_deletion: [A.bad, A.badSoft],
 };
 const FILTERS: { value: "" | Status; label: string }[] = [
   { value: "", label: "全部" },
@@ -160,20 +161,20 @@ export default function AccountsPage() {
     (!needCode || /^\d{6}$/.test(form.code));
 
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif", colorScheme: "dark" }}>
+    <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
       <AdminHeader />
       <main style={{ maxWidth: "1100px", margin: "24px auto", padding: "0 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
           <div>
-            <h1 style={{ fontSize: "20px", fontWeight: "bold", margin: "0 0 4px" }}>帳號管理</h1>
-            <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0, lineHeight: 1.6 }}>
+            <h1 style={{ fontFamily: TITLE_FONT, fontSize: "20px", fontWeight: 700, margin: "0 0 4px" }}>帳號管理</h1>
+            <p style={{ fontSize: "12px", color: A.muted, margin: 0, lineHeight: 1.6 }}>
               停用：不能登入、資料保留、可恢復。去識別化（教授）：姓名與 Email 換成匿名編號，學習歷程留給研究，不能復原。
               <br />
               永久刪除（教授）：先停用 30 天、期間可復原，之後清除才真正刪除。所有操作都會記在操作紀錄。
             </p>
           </div>
           {dueForPurge > 0 && (
-            <button onClick={() => open("purge")} style={{ ...smallBtn, color: "#f87171", borderColor: "rgba(239,68,68,0.5)" }}>
+            <button onClick={() => open("purge")} style={{ ...smallBtn, color: A.bad, borderColor: A.badLine }}>
               清除到期帳號（{dueForPurge}）
             </button>
           )}
@@ -185,7 +186,7 @@ export default function AccountsPage() {
               <button
                 key={f.value}
                 onClick={() => setFilter(f.value)}
-                style={{ ...smallBtn, ...(filter === f.value ? { backgroundColor: "#16a34a", color: "#fff", border: "none" } : {}) }}
+                style={{ ...smallBtn, ...(filter === f.value ? { backgroundColor: A.primary, color: A.onPrimary, border: "none" } : {}) }}
               >
                 {f.label}
               </button>
@@ -199,24 +200,24 @@ export default function AccountsPage() {
           />
         </section>
 
-        {msg && <p style={{ fontSize: "13px", margin: 0, color: /失敗|無法/.test(msg) ? "#fca5a5" : "#86efac" }}>{msg}</p>}
-        {accounts === null && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>載入中…</p>}
-        {accounts?.length === 0 && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>沒有符合的帳號。</p>}
+        {msg && <p style={{ fontSize: "13px", margin: 0, color: /失敗|無法/.test(msg) ? A.bad : A.primary }}>{msg}</p>}
+        {accounts === null && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>載入中…</p>}
+        {accounts?.length === 0 && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>沒有符合的帳號。</p>}
 
         <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
           {accounts?.map((a) => {
             const [color, bg] = STATUS_COLOR[a.account_status];
             return (
-              <div key={a.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap", padding: "10px 12px", borderRadius: "8px", backgroundColor: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)" }}>
+              <div key={a.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap", padding: "12px 14px", borderRadius: "6px", backgroundColor: A.card, border: `1px solid ${A.line}` }}>
                 <div style={{ minWidth: 0, fontSize: "13px" }}>
                   <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
                     <b>{a.full_name || "（未填姓名）"}</b>
-                    <span style={{ color: "#94a3b8", fontSize: "12px" }}>{a.email}</span>
-                    <span style={pill("#94a3b8", "rgba(255,255,255,0.08)")}>{ROLE_LABEL[a.role] ?? a.role}</span>
+                    <span style={{ color: A.muted, fontSize: "12px" }}>{a.email}</span>
+                    <span style={pill(A.muted, A.page)}>{ROLE_LABEL[a.role] ?? a.role}</span>
                     <span style={pill(color, bg)}>{a.status_label}</span>
                   </div>
                   {a.account_status !== "active" && (
-                    <div style={{ marginTop: "4px", fontSize: "12px", color: "#94a3b8" }}>
+                    <div style={{ marginTop: "4px", fontSize: "12px", color: A.muted }}>
                       {a.status_reason && `原因：${a.status_reason}`}
                       {a.status_changed_at && `・${fmtDate(a.status_changed_at)}`}
                       {a.deletion_scheduled_for && `・${fmtDate(a.deletion_scheduled_for)} 之後可以清除`}
@@ -228,7 +229,7 @@ export default function AccountsPage() {
                     <button
                       key={act}
                       onClick={() => open(act, a)}
-                      style={{ ...smallBtn, padding: "3px 10px", fontSize: "11px", color: DIALOG_TEXT[act].danger ? "#f87171" : act === "disable" ? "#fbbf24" : "#4ade80" }}
+                      style={{ ...smallBtn, padding: "3px 10px", fontSize: "11px", color: DIALOG_TEXT[act].danger ? A.bad : act === "disable" ? A.warn : A.primary }}
                     >
                       {DIALOG_TEXT[act].title.replace("帳號", "")}
                     </button>
@@ -241,13 +242,13 @@ export default function AccountsPage() {
       </main>
 
       {dialog && (
-        <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", zIndex: 50 }}>
-          <form onSubmit={submit} style={{ ...panel, width: "100%", maxWidth: "460px", display: "flex", flexDirection: "column", gap: "10px", backgroundColor: "#1e293b" }}>
-            <h2 style={{ fontSize: "16px", margin: 0, color: DIALOG_TEXT[dialog.kind].danger ? "#fca5a5" : "#f8fafc" }}>
+        <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, backgroundColor: A.overlay, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", zIndex: 50 }}>
+          <form onSubmit={submit} style={{ ...panel, width: "100%", maxWidth: "460px", display: "flex", flexDirection: "column", gap: "10px", backgroundColor: A.card }}>
+            <h2 style={{ fontFamily: TITLE_FONT, fontSize: "16px", margin: 0, color: DIALOG_TEXT[dialog.kind].danger ? A.bad : A.ink }}>
               {DIALOG_TEXT[dialog.kind].title}
               {dialog.account && `：${dialog.account.full_name || dialog.account.email}`}
             </h2>
-            <p style={{ margin: 0, fontSize: "13px", color: "#cbd5e1", lineHeight: 1.6 }}>{DIALOG_TEXT[dialog.kind].desc}</p>
+            <p style={{ margin: 0, fontSize: "13px", color: A.ink2, lineHeight: 1.6 }}>{DIALOG_TEXT[dialog.kind].desc}</p>
             {needReason && (
               <textarea
                 rows={2}
@@ -259,13 +260,13 @@ export default function AccountsPage() {
               />
             )}
             {confirmHint && (
-              <label style={{ fontSize: "12px", color: "#94a3b8", display: "flex", flexDirection: "column", gap: "4px" }}>
+              <label style={{ fontSize: "12px", color: A.muted, display: "flex", flexDirection: "column", gap: "4px" }}>
                 {confirmHint}
                 <input value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} style={input} />
               </label>
             )}
             {needCode && (
-              <label style={{ fontSize: "12px", color: "#94a3b8", display: "flex", flexDirection: "column", gap: "4px" }}>
+              <label style={{ fontSize: "12px", color: A.muted, display: "flex", flexDirection: "column", gap: "4px" }}>
                 這個操作無法復原，請再輸入一次驗證器 App 的 6 位數
                 <input
                   inputMode="numeric"
@@ -277,7 +278,7 @@ export default function AccountsPage() {
                 />
               </label>
             )}
-            {dialogError && <p style={{ margin: 0, fontSize: "12px", color: "#fca5a5" }}>{dialogError}</p>}
+            {dialogError && <p style={{ margin: 0, fontSize: "12px", color: A.bad }}>{dialogError}</p>}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
               <button type="button" onClick={() => setDialog(null)} style={smallBtn}>
                 取消
@@ -285,7 +286,7 @@ export default function AccountsPage() {
               <button
                 type="submit"
                 disabled={!canSubmit}
-                style={{ ...smallBtn, border: "none", color: "#fff", backgroundColor: DIALOG_TEXT[dialog.kind].danger ? "#dc2626" : "#16a34a", opacity: canSubmit ? 1 : 0.5 }}
+                style={{ ...smallBtn, border: "none", color: A.onPrimary, backgroundColor: DIALOG_TEXT[dialog.kind].danger ? A.bad : A.primary, opacity: canSubmit ? 1 : 0.5 }}
               >
                 {busy ? "處理中…" : DIALOG_TEXT[dialog.kind].button}
               </button>

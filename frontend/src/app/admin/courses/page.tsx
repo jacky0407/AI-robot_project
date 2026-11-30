@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/utils/api";
 import AdminHeader from "./AdminHeader";
 import { type Course, errorText, input, pill } from "./shared";
+import { A, BODY_FONT, TITLE_FONT } from "../../theme";
 
 // 課程卡片（長方形），與「＋ 建立課程」共用尺寸
 const tile: React.CSSProperties = {
@@ -25,7 +26,7 @@ const tile: React.CSSProperties = {
 const clamp2: React.CSSProperties = {
   margin: "6px 0 0",
   fontSize: "12px",
-  color: "#94a3b8",
+  color: A.muted,
   lineHeight: 1.5,
   display: "-webkit-box",
   WebkitLineClamp: 2,
@@ -106,24 +107,24 @@ export default function AdminCoursesPage() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif", colorScheme: "dark" }}>
+    <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
       <AdminHeader />
 
       <main style={{ maxWidth: "1100px", margin: "24px auto", padding: "0 20px", display: "flex", flexDirection: "column", gap: "20px" }}>
         <div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: "12px", marginBottom: "16px" }}>
             <div>
-              <h1 style={{ fontSize: "20px", fontWeight: "bold", margin: "0 0 4px 0" }}>我的課程</h1>
-              <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>點選課程管理成員、邀請碼與指派模組。</p>
+              <h1 style={{ fontFamily: TITLE_FONT, fontSize: "20px", fontWeight: 700, margin: "0 0 4px 0" }}>我的課程</h1>
+              <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>點選課程管理成員、邀請碼與指派模組。</p>
             </div>
-            <label style={{ flexShrink: 0, fontSize: "12px", color: "#94a3b8", display: "flex", alignItems: "center", gap: "6px", cursor: "pointer" }}>
+            <label style={{ flexShrink: 0, fontSize: "12px", color: A.muted, display: "flex", alignItems: "center", gap: "6px", cursor: "pointer" }}>
               <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />
               顯示已封存
             </label>
           </div>
 
-          {errorMsg && <p style={{ margin: "0 0 16px", fontSize: "13px", color: "#fca5a5" }}>{errorMsg}</p>}
-          {courses === null && <p style={{ fontSize: "13px", color: "#94a3b8" }}>載入中…</p>}
+          {errorMsg && <p style={{ margin: "0 0 16px", fontSize: "13px", color: A.bad }}>{errorMsg}</p>}
+          {courses === null && <p style={{ fontSize: "13px", color: A.muted }}>載入中…</p>}
 
           {/* 課程卡片：由左上往右排列，排滿換行；最後一張是「＋ 建立課程」 */}
           {courses !== null && (
@@ -142,26 +143,26 @@ export default function AdminCoursesPage() {
                       alignItems: "stretch",
                       justifyContent: "space-between",
                       gap: "12px",
-                      backgroundColor: "#1e293b",
-                      border: "1px solid rgba(255,255,255,0.12)",
+                      backgroundColor: A.card,
+                      border: `1px solid ${A.line}`,
                       cursor: "pointer",
                       opacity: c.is_archived ? 0.65 : 1,
                     }}
                   >
                     <div style={{ minWidth: 0 }}>
                       <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "8px" }}>
-                        {c.is_archived && <span style={pill("#94a3b8", "rgba(255,255,255,0.08)")}>已封存</span>}
-                        {c.pending_count > 0 && <span style={pill("#fbbf24", "rgba(245,158,11,0.15)")}>{c.pending_count} 筆待審核</span>}
-                        {!c.is_archived && usableCodes === 0 && <span style={pill("#f87171", "rgba(239,68,68,0.15)")}>沒有可用的邀請碼</span>}
+                        {c.is_archived && <span style={pill(A.muted, A.page)}>已封存</span>}
+                        {c.pending_count > 0 && <span style={pill(A.warn, A.warnSoft)}>{c.pending_count} 筆待審核</span>}
+                        {!c.is_archived && usableCodes === 0 && <span style={pill(A.bad, A.badSoft)}>沒有可用的邀請碼</span>}
                       </div>
-                      <div style={{ fontWeight: "bold", fontSize: "16px", lineHeight: 1.4 }}>{c.title}</div>
+                      <div style={{ fontWeight: 700, fontSize: "16px", lineHeight: 1.4 }}>{c.title}</div>
                       {c.description && <p style={clamp2}>{c.description}</p>}
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", fontSize: "12px" }}>
-                      <span style={{ color: "#94a3b8" }}>
+                      <span style={{ color: A.muted }}>
                         已加入 {c.active_count} 人・邀請碼 {c.invite_codes.length} 組
                       </span>
-                      <span style={{ fontWeight: "bold", color: "#4ade80" }}>管理 →</span>
+                      <span style={{ fontWeight: 700, color: A.primary }}>管理 →</span>
                     </div>
                   </button>
                 );
@@ -171,11 +172,11 @@ export default function AdminCoursesPage() {
                 type="button"
                 onClick={openCreate}
                 className="course-card"
-                style={{ ...tile, alignItems: "center", justifyContent: "center", gap: "6px", backgroundColor: "transparent", border: "2px dashed rgba(148,163,184,0.45)", color: "#94a3b8", cursor: "pointer" }}
+                style={{ ...tile, alignItems: "center", justifyContent: "center", gap: "6px", backgroundColor: "transparent", border: `2px dashed ${A.faint}`, color: A.muted, cursor: "pointer" }}
               >
                 <span style={{ fontSize: "40px", lineHeight: 1, fontWeight: 300 }}>＋</span>
-                <span style={{ fontSize: "14px", fontWeight: "bold" }}>建立課程</span>
-                <span style={{ fontSize: "12px", color: "#64748b" }}>建立後再產生邀請碼給學生</span>
+                <span style={{ fontSize: "14px", fontWeight: 700 }}>建立課程</span>
+                <span style={{ fontSize: "12px", color: A.muted }}>建立後再產生邀請碼給學生</span>
               </button>
             </div>
           )}
@@ -189,16 +190,16 @@ export default function AdminCoursesPage() {
           aria-modal="true"
           aria-labelledby="create-title"
           onClick={closeCreate}
-          style={{ position: "fixed", inset: 0, zIndex: 50, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", backgroundColor: "rgba(2,6,23,0.7)" }}
+          style={{ position: "fixed", inset: 0, zIndex: 50, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", backgroundColor: A.overlay }}
         >
           <form
             onSubmit={handleCreate}
             onClick={(e) => e.stopPropagation()}
-            style={{ width: "100%", maxWidth: "440px", padding: "24px", borderRadius: "16px", backgroundColor: "#1e293b", border: "1px solid rgba(255,255,255,0.12)", display: "flex", flexDirection: "column", gap: "12px" }}
+            style={{ width: "100%", maxWidth: "440px", padding: "24px", borderRadius: "16px", backgroundColor: A.card, border: `1px solid ${A.line}`, display: "flex", flexDirection: "column", gap: "12px" }}
           >
             <div>
-              <h2 id="create-title" style={{ fontSize: "17px", fontWeight: "bold", margin: "0 0 6px 0" }}>建立課程</h2>
-              <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>建立後會進入課程的邀請碼分頁，產生邀請碼給學生加入。</p>
+              <h2 id="create-title" style={{ fontSize: "17px", fontWeight: 700, margin: "0 0 6px 0" }}>建立課程</h2>
+              <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>建立後會進入課程的邀請碼分頁，產生邀請碼給學生加入。</p>
             </div>
             <input
               autoFocus
@@ -220,19 +221,19 @@ export default function AdminCoursesPage() {
               <input type="checkbox" checked={form.require_approval} onChange={(e) => setForm({ ...form, require_approval: e.target.checked })} />
               學生輸入邀請碼後需老師核准才能加入
             </label>
-            {createError && <p style={{ margin: 0, fontSize: "13px", color: "#fca5a5" }}>{createError}</p>}
+            {createError && <p style={{ margin: 0, fontSize: "13px", color: A.bad }}>{createError}</p>}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "6px" }}>
               <button
                 type="button"
                 onClick={closeCreate}
-                style={{ padding: "9px 16px", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.2)", background: "none", color: "#cbd5e1", fontSize: "13px", cursor: "pointer" }}
+                style={{ padding: "9px 16px", borderRadius: "8px", border: `1px solid ${A.line}`, background: "none", color: A.ink2, fontSize: "13px", cursor: "pointer" }}
               >
                 取消
               </button>
               <button
                 type="submit"
                 disabled={creating || !form.title.trim()}
-                style={{ padding: "9px 20px", borderRadius: "8px", border: "none", backgroundColor: "#16a34a", color: "#fff", fontWeight: "bold", fontSize: "13px", cursor: creating ? "not-allowed" : "pointer", opacity: creating || !form.title.trim() ? 0.5 : 1 }}
+                style={{ padding: "9px 20px", borderRadius: "8px", border: "none", backgroundColor: A.primary, color: A.onPrimary, fontWeight: 700, fontSize: "13px", cursor: creating ? "not-allowed" : "pointer", opacity: creating || !form.title.trim() ? 0.5 : 1 }}
               >
                 {creating ? "建立中…" : "建立"}
               </button>
@@ -244,8 +245,8 @@ export default function AdminCoursesPage() {
       {/* 卡片滑過與鍵盤焦點的效果（inline style 做不到 :hover） */}
       <style>{`
         .course-card { transition: transform 0.15s, border-color 0.15s; }
-        .course-card:hover { transform: translateY(-2px); border-color: #4ade80 !important; }
-        .course-card:focus-visible { outline: 2px solid #4ade80; outline-offset: 2px; }
+        .course-card:hover { transform: translateY(-2px); border-color: ${A.primary} !important; }
+        .course-card:focus-visible { outline: 2px solid ${A.primary}; outline-offset: 2px; }
       `}</style>
     </div>
   );

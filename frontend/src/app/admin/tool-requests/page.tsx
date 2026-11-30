@@ -5,10 +5,9 @@
 // 後端：GET /api/tool-requests?status=、PATCH /api/tool-requests/{id}（backend/api/tool_requests.py）
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { createClient } from "@/utils/supabase/client";
 import { ApiError, apiFetch } from "@/utils/api";
-import AdminNav from "../AdminNav";
+import AdminHeader from "../courses/AdminHeader";
+import { A, BODY_FONT, TITLE_FONT } from "../../theme";
 
 type RequestStatus = "pending" | "approved" | "rejected" | "expired";
 type ToolRequest = {
@@ -39,18 +38,18 @@ const FILTERS: { value: RequestStatus | "all"; label: string }[] = [
 ];
 
 const STATUS_LABEL: Record<RequestStatus, { text: string; color: string; bg: string }> = {
-  pending: { text: "待審核", color: "#fbbf24", bg: "rgba(245,158,11,0.15)" },
-  approved: { text: "已核准", color: "#4ade80", bg: "rgba(34,197,94,0.15)" },
-  rejected: { text: "已拒絕", color: "#f87171", bg: "rgba(239,68,68,0.15)" },
-  expired: { text: "已過期", color: "#94a3b8", bg: "rgba(255,255,255,0.08)" },
+  pending: { text: "待審核", color: A.warn, bg: A.warnSoft },
+  approved: { text: "已核准", color: A.primary, bg: A.primarySoft },
+  rejected: { text: "已拒絕", color: A.bad, bg: A.badSoft },
+  expired: { text: "已過期", color: A.muted, bg: A.page },
 };
 
 const DEFAULT_QUOTA = 10; // 與 schema.sql 的 tool_permissions.daily_quota 預設值一致
 const DEFAULT_DAYS = 30;
 
-const panel: React.CSSProperties = { backgroundColor: "#1e293b", borderRadius: "12px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" };
-const input: React.CSSProperties = { boxSizing: "border-box", padding: "6px 8px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "rgba(255,255,255,0.05)", color: "#fff", fontSize: "13px", outline: "none" };
-const smallBtn: React.CSSProperties = { padding: "5px 12px", fontSize: "12px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "transparent", color: "#cbd5e1", cursor: "pointer" };
+const panel: React.CSSProperties = { backgroundColor: A.card, borderRadius: "12px", padding: "20px", border: `1px solid ${A.line}` };
+const input: React.CSSProperties = { boxSizing: "border-box", padding: "6px 8px", borderRadius: "6px", border: `1px solid ${A.line}`, backgroundColor: A.input, color: A.ink, fontSize: "13px", outline: "none" };
+const smallBtn: React.CSSProperties = { padding: "5px 12px", fontSize: "12px", borderRadius: "6px", border: `1px solid ${A.line}`, backgroundColor: "transparent", color: A.ink2, cursor: "pointer" };
 
 // 台灣時間的日期（YYYY-MM-DD），與後端判斷到期的基準一致
 function taipeiDate(offsetDays = 0): string {
@@ -68,8 +67,6 @@ function initialDraft(r: ToolRequest): Draft {
 }
 
 export default function AdminToolRequestsPage() {
-  const router = useRouter();
-  const [supabase] = useState(() => createClient());
 
   const [filter, setFilter] = useState<RequestStatus | "all">("pending");
   const [requests, setRequests] = useState<ToolRequest[] | null>(null);
@@ -145,32 +142,18 @@ export default function AdminToolRequestsPage() {
     }
   };
 
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-    router.push("/");
-    router.refresh();
-  };
-
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif", colorScheme: "dark" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "14px 24px", backgroundColor: "#1e293b", borderBottom: "1px solid rgba(255,255,255,0.1)", flexWrap: "wrap" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-          <span style={{ backgroundColor: "#16a34a", color: "#fff", padding: "4px 8px", borderRadius: "6px", fontSize: "12px", fontWeight: "bold" }}>管理與複核後台</span>
-          <AdminNav />
-        </div>
-        <button onClick={handleSignOut} style={{ ...smallBtn, padding: "6px 12px" }}>
-          登出
-        </button>
-      </header>
+    <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
+      <AdminHeader />
 
       <main style={{ maxWidth: "1100px", margin: "24px auto", padding: "0 16px" }}>
         <div style={panel}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", marginBottom: "16px", flexWrap: "wrap" }}>
             <div>
-              <h1 style={{ fontSize: "16px", fontWeight: "bold", margin: "0 0 4px 0" }}>自主探索申請</h1>
-              <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>學生在「自主探索模式」想自行練習某個模組時會送出申請，核准後可以做模組裡所有開放的關卡。核准時設定可以用到哪一天、每天可以作答幾次（聊天室每則訊息算一次）；正式課程的學生不需要申請。</p>
+              <h1 style={{ fontFamily: TITLE_FONT, fontSize: "16px", fontWeight: 700, margin: "0 0 4px 0" }}>自主探索申請</h1>
+              <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>學生在「自主探索模式」想自行練習某個模組時會送出申請，核准後可以做模組裡所有開放的關卡。核准時設定可以用到哪一天、每天可以作答幾次（聊天室每則訊息算一次）；正式課程的學生不需要申請。</p>
             </div>
-            <div style={{ display: "flex", gap: "4px", padding: "4px", borderRadius: "10px", backgroundColor: "rgba(255,255,255,0.06)" }}>
+            <div style={{ display: "flex", gap: "4px", padding: "4px", borderRadius: "10px", backgroundColor: A.page }}>
               {FILTERS.map((f) => (
                 <button
                   key={f.value}
@@ -178,7 +161,7 @@ export default function AdminToolRequestsPage() {
                     setRequests(null);
                     setFilter(f.value);
                   }}
-                  style={{ padding: "5px 12px", borderRadius: "8px", border: "none", fontSize: "12px", fontWeight: "bold", cursor: "pointer", backgroundColor: filter === f.value ? "#16a34a" : "transparent", color: filter === f.value ? "#fff" : "#94a3b8" }}
+                  style={{ padding: "5px 12px", borderRadius: "8px", border: "none", fontSize: "12px", fontWeight: 700, cursor: "pointer", backgroundColor: filter === f.value ? A.primary : "transparent", color: filter === f.value ? A.onPrimary : A.muted }}
                 >
                   {f.label}
                 </button>
@@ -186,12 +169,12 @@ export default function AdminToolRequestsPage() {
             </div>
           </div>
 
-          {errorMsg && <p style={{ fontSize: "13px", color: "#fca5a5" }}>{errorMsg}</p>}
+          {errorMsg && <p style={{ fontSize: "13px", color: A.bad }}>{errorMsg}</p>}
           {notice && (
-            <p style={{ fontSize: "13px", color: "#86efac", margin: "0 0 12px 0", padding: "8px 12px", borderRadius: "8px", backgroundColor: "rgba(34,197,94,0.12)" }}>{notice}</p>
+            <p style={{ fontSize: "13px", color: A.primary, margin: "0 0 12px 0", padding: "8px 12px", borderRadius: "8px", backgroundColor: A.primarySoft }}>{notice}</p>
           )}
-          {requests === null && <p style={{ fontSize: "13px", color: "#94a3b8" }}>載入中…</p>}
-          {requests?.length === 0 && !errorMsg && <p style={{ fontSize: "13px", color: "#94a3b8" }}>目前沒有這個狀態的自主探索申請。</p>}
+          {requests === null && <p style={{ fontSize: "13px", color: A.muted }}>載入中…</p>}
+          {requests?.length === 0 && !errorMsg && <p style={{ fontSize: "13px", color: A.muted }}>目前沒有這個狀態的自主探索申請。</p>}
 
           <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             {requests?.map((r) => {
@@ -200,21 +183,21 @@ export default function AdminToolRequestsPage() {
               const canReject = r.status === "pending" || r.status === "approved";
               const msg = rowMsg[r.id];
               return (
-                <div key={r.id} style={{ padding: "14px", borderRadius: "10px", backgroundColor: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                <div key={r.id} style={{ padding: "14px", borderRadius: "10px", backgroundColor: A.page, border: `1px solid ${A.page}` }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                        <span style={{ fontWeight: "bold", fontSize: "14px" }}>{r.full_name || "（未填姓名）"}</span>
-                        <span style={{ fontSize: "12px", color: "#94a3b8" }}>{r.email}</span>
+                        <span style={{ fontWeight: 700, fontSize: "14px" }}>{r.full_name || "（未填姓名）"}</span>
+                        <span style={{ fontSize: "12px", color: A.muted }}>{r.email}</span>
                         <span style={{ fontSize: "11px", padding: "2px 8px", borderRadius: "9999px", color: label.color, backgroundColor: label.bg }}>{label.text}</span>
                       </div>
-                      <p style={{ margin: "6px 0 0", fontSize: "13px", color: "#cbd5e1" }}>
+                      <p style={{ margin: "6px 0 0", fontSize: "13px", color: A.ink2 }}>
                         想練習：<b>{r.title}</b>
-                        {r.kind === "tool" && <span style={{ fontSize: "12px", color: "#94a3b8" }}>（以前申請的單支機器人）</span>}
-                        <span style={{ fontSize: "12px", color: "#64748b", marginLeft: "8px" }}>申請於 {r.created_at.slice(0, 10)}</span>
+                        {r.kind === "tool" && <span style={{ fontSize: "12px", color: A.muted }}>（以前申請的單支機器人）</span>}
+                        <span style={{ fontSize: "12px", color: A.muted, marginLeft: "8px" }}>申請於 {r.created_at.slice(0, 10)}</span>
                       </p>
                       {(r.status === "approved" || r.status === "expired") && (
-                        <p style={{ margin: "4px 0 0", fontSize: "12px", color: "#94a3b8" }}>
+                        <p style={{ margin: "4px 0 0", fontSize: "12px", color: A.muted }}>
                           目前設定：每天 {r.daily_quota ?? DEFAULT_QUOTA} 次・{r.expire_date ? `到 ${r.expire_date}` : "不限期"}
                         </p>
                       )}
@@ -223,7 +206,7 @@ export default function AdminToolRequestsPage() {
                     <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                       {/* 後端允許從任何狀態核准：待審核、已核准（改設定）、已過期、已拒絕（重新核准） */}
                       <>
-                          <label style={{ fontSize: "12px", color: "#cbd5e1", display: "flex", alignItems: "center", gap: "4px" }}>
+                          <label style={{ fontSize: "12px", color: A.ink2, display: "flex", alignItems: "center", gap: "4px" }}>
                             每天
                             <input
                               type="number"
@@ -235,7 +218,7 @@ export default function AdminToolRequestsPage() {
                             />
                             次
                           </label>
-                          <label style={{ fontSize: "12px", color: "#cbd5e1", display: "flex", alignItems: "center", gap: "4px" }}>
+                          <label style={{ fontSize: "12px", color: A.ink2, display: "flex", alignItems: "center", gap: "4px" }}>
                             到
                             <input
                               type="date"
@@ -246,26 +229,26 @@ export default function AdminToolRequestsPage() {
                               style={{ ...input, opacity: draft.unlimited ? 0.4 : 1 }}
                             />
                           </label>
-                          <label style={{ fontSize: "12px", color: "#cbd5e1", display: "flex", alignItems: "center", gap: "4px", cursor: "pointer" }}>
+                          <label style={{ fontSize: "12px", color: A.ink2, display: "flex", alignItems: "center", gap: "4px", cursor: "pointer" }}>
                             <input type="checkbox" checked={draft.unlimited} onChange={(e) => updateDraft(r.id, { unlimited: e.target.checked })} />
                             不限期
                           </label>
                           <button
                             disabled={busy === r.id}
                             onClick={() => review(r, "approve")}
-                            style={{ ...smallBtn, backgroundColor: "#16a34a", color: "#fff", border: "none", opacity: busy === r.id ? 0.5 : 1 }}
+                            style={{ ...smallBtn, backgroundColor: A.primary, color: A.onPrimary, border: "none", opacity: busy === r.id ? 0.5 : 1 }}
                           >
                             {r.status === "approved" ? "更新設定" : r.status === "pending" ? "核准" : "重新核准"}
                           </button>
                       </>
                       {canReject && (
-                        <button disabled={busy === r.id} onClick={() => review(r, "reject")} style={{ ...smallBtn, color: "#f87171" }}>
+                        <button disabled={busy === r.id} onClick={() => review(r, "reject")} style={{ ...smallBtn, color: A.bad }}>
                           {r.status === "approved" ? "撤銷" : "拒絕"}
                         </button>
                       )}
                     </div>
                   </div>
-                  {msg?.text && <p style={{ margin: "8px 0 0", fontSize: "12px", color: msg.ok ? "#86efac" : "#fca5a5" }}>{msg.text}</p>}
+                  {msg?.text && <p style={{ margin: "8px 0 0", fontSize: "12px", color: msg.ok ? A.primary : A.bad }}>{msg.text}</p>}
                 </div>
               );
             })}

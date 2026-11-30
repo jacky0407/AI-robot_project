@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/utils/api";
 import { errorText, pill, smallBtn } from "../shared";
+import { A, TITLE_FONT } from "../../../theme";
 
 type PendingItem = {
   submission_id: string;
@@ -22,9 +23,9 @@ type PendingItem = {
 };
 
 const REASON_LABEL: Record<string, { text: string; color: string; bg: string }> = {
-  escalated: { text: "AI 建議找老師", color: "#fdba74", bg: "rgba(249,115,22,0.15)" },
-  low_confidence: { text: "AI 沒把握", color: "#fbbf24", bg: "rgba(245,158,11,0.15)" },
-  step_requires_review: { text: "必須老師審核的關卡", color: "#7dd3fc", bg: "rgba(56,189,248,0.15)" },
+  escalated: { text: "AI 建議找老師", color: A.warn, bg: A.warnSoft },
+  low_confidence: { text: "AI 沒把握", color: A.warn, bg: A.warnSoft },
+  step_requires_review: { text: "必須老師審核的關卡", color: A.primary, bg: A.primarySoft },
 };
 
 function timeAgo(iso: string): string {
@@ -64,8 +65,8 @@ export default function ReviewTab({ courseId, onCount }: { courseId: string; onC
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", marginBottom: "16px" }}>
         <div>
-          <h2 style={{ fontSize: "16px", fontWeight: "bold", margin: "0 0 4px" }}>待複核</h2>
-          <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>
+          <h2 style={{ fontFamily: TITLE_FONT, fontSize: "16px", fontWeight: 700, margin: "0 0 4px" }}>待複核</h2>
+          <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>
             AI 已初評、還沒有老師判定的作答。標示原因的排在前面，請優先處理；成績以老師的判定為準。
           </p>
         </div>
@@ -74,22 +75,22 @@ export default function ReviewTab({ courseId, onCount }: { courseId: string; onC
         </button>
       </div>
 
-      {error && <p style={{ fontSize: "13px", color: "#fca5a5", margin: 0 }}>{error}</p>}
-      {items === null && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>載入中…</p>}
-      {items?.length === 0 && !error && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>目前沒有需要複核的作答。</p>}
+      {error && <p style={{ fontSize: "13px", color: A.bad, margin: 0 }}>{error}</p>}
+      {items === null && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>載入中…</p>}
+      {items?.length === 0 && !error && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>目前沒有需要複核的作答。</p>}
 
       <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
         {items?.map((item) => (
-          <div key={item.submission_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: "rgba(255,255,255,0.04)" }}>
+          <div key={item.submission_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: A.page }}>
             <div style={{ minWidth: 0 }}>
               <b style={{ fontSize: "14px" }}>{item.student.full_name || "（未填姓名）"}</b>
-              <span style={{ fontSize: "12px", color: "#94a3b8", marginLeft: "10px" }}>
+              <span style={{ fontSize: "12px", color: A.muted, marginLeft: "10px" }}>
                 {item.step_title}・第 {item.attempt_number} 次・{timeAgo(item.submitted_at)}
               </span>
               {(item.review_reasons ?? []).length > 0 && (
                 <div style={{ display: "flex", gap: "6px", marginTop: "6px", flexWrap: "wrap" }}>
                   {(item.review_reasons ?? []).map((r) => {
-                    const label = REASON_LABEL[r] ?? { text: r, color: "#cbd5e1", bg: "rgba(255,255,255,0.08)" };
+                    const label = REASON_LABEL[r] ?? { text: r, color: A.ink2, bg: A.page };
                     return (
                       <span key={r} style={pill(label.color, label.bg)}>
                         {label.text}
@@ -100,10 +101,10 @@ export default function ReviewTab({ courseId, onCount }: { courseId: string; onC
               )}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
-              <span style={{ fontSize: "12px", color: "#cbd5e1" }}>{item.ai_total_score == null ? "AI 未評分" : `AI 初評 ${item.ai_total_score} 分`}</span>
+              <span style={{ fontSize: "12px", color: A.ink2 }}>{item.ai_total_score == null ? "AI 未評分" : `AI 初評 ${item.ai_total_score} 分`}</span>
               <Link
                 href={`/admin/review/${item.submission_id}?course=${encodeURIComponent(courseId)}`}
-                style={{ padding: "6px 12px", fontSize: "12px", fontWeight: "bold", backgroundColor: "#16a34a", color: "#fff", borderRadius: "6px", textDecoration: "none" }}
+                style={{ padding: "6px 12px", fontSize: "12px", fontWeight: 700, backgroundColor: A.primary, color: A.onPrimary, borderRadius: "6px", textDecoration: "none" }}
               >
                 複核
               </Link>

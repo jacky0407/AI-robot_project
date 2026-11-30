@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ApiError, apiFetch } from "@/utils/api";
 import ModuleTranscript from "./ModuleTranscript";
+import { A, TITLE_FONT } from "../../../theme";
 
 type CellStatus = "not_started" | "in_progress" | "passed" | "needs_review"; // 舊欄位，畫面改用 progress
 // 「通過了沒」與「有沒有作答等老師」分開顯示（2026-11-12 排練回饋）
@@ -82,11 +83,12 @@ type ProfileResponse = { student: { full_name: string; email: string }; module: 
 type StepDetail = { student: { full_name: string; email: string }; step: { step_title: string; pass_score: number }; attempts: AttemptDetail[] };
 
 const PROGRESS_STYLE: Record<Progress, { text: string; color: string; bg: string }> = {
-  not_started: { text: "未開始", color: "#64748b", bg: "rgba(255,255,255,0.03)" },
-  not_passed: { text: "未通過", color: "#93c5fd", bg: "rgba(59,130,246,0.12)" },
-  passed: { text: "已通過", color: "#4ade80", bg: "rgba(34,197,94,0.14)" },
+  not_started: { text: "未開始", color: A.muted, bg: A.page },
+  // 「未通過」不是錯誤，用暖灰而不是紅色或綠色（UI_STYLE §3）
+  not_passed: { text: "未通過", color: A.ink2, bg: A.card },
+  passed: { text: "已通過", color: A.primary, bg: A.primarySoft },
 };
-const REVIEW_COLOR = "#fbbf24";
+const REVIEW_COLOR = A.warn;
 
 const REASON_TEXT: Record<ReviewReason, string> = {
   escalated: "AI 建議找老師",
@@ -109,10 +111,10 @@ const ATTEMPT_STATUS_TEXT: Record<string, string> = {
 };
 
 // 放在分頁內容裡，每個模組用一個較淺的區塊
-const panel: React.CSSProperties = { backgroundColor: "rgba(255,255,255,0.03)", borderRadius: "10px", padding: "16px", border: "1px solid rgba(255,255,255,0.08)" };
-const smallBtn: React.CSSProperties = { padding: "5px 12px", fontSize: "12px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "transparent", color: "#cbd5e1", cursor: "pointer" };
-const th: React.CSSProperties = { padding: "8px 10px", fontSize: "12px", fontWeight: "bold", color: "#cbd5e1", textAlign: "left", borderBottom: "1px solid rgba(255,255,255,0.1)", verticalAlign: "bottom" };
-const td: React.CSSProperties = { padding: "6px", borderBottom: "1px solid rgba(255,255,255,0.06)", verticalAlign: "top" };
+const panel: React.CSSProperties = { backgroundColor: A.page, borderRadius: "10px", padding: "16px", border: `1px solid ${A.page}` };
+const smallBtn: React.CSSProperties = { padding: "5px 12px", fontSize: "12px", borderRadius: "6px", border: `1px solid ${A.line}`, backgroundColor: "transparent", color: A.ink2, cursor: "pointer" };
+const th: React.CSSProperties = { padding: "8px 10px", fontSize: "12px", fontWeight: 700, color: A.ink2, textAlign: "left", borderBottom: `1px solid ${A.line}`, verticalAlign: "bottom" };
+const td: React.CSSProperties = { padding: "6px", borderBottom: `1px solid ${A.page}`, verticalAlign: "top" };
 
 // 2026-11-08T10:00:00+00:00 → 11/8 18:00（台灣時間）
 function shortTime(iso: string | null): string {
@@ -166,8 +168,8 @@ export default function MonitorTab({ courseId, onGoToTab }: { courseId: string; 
     <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
         <div>
-          <h2 style={{ fontSize: "16px", fontWeight: "bold", margin: "0 0 4px" }}>學習監控</h2>
-          <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>
+          <h2 style={{ fontFamily: TITLE_FONT, fontSize: "16px", fontWeight: 700, margin: "0 0 4px" }}>學習監控</h2>
+          <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>
             每個模組一張表：一列一位學生、一欄一個關卡。有作答等待複核的學生排在最上面；點一格看那位學生在那一關的每次作答，點學生姓名看學習概況。
           </p>
         </div>
@@ -176,13 +178,13 @@ export default function MonitorTab({ courseId, onGoToTab }: { courseId: string; 
         </button>
       </div>
 
-      {errorMsg && <p style={{ fontSize: "13px", color: "#fca5a5", margin: 0 }}>{errorMsg}</p>}
-      {!overview && !errorMsg && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>載入中…（後端剛喚醒時可能要等 30 秒）</p>}
+      {errorMsg && <p style={{ fontSize: "13px", color: A.bad, margin: 0 }}>{errorMsg}</p>}
+      {!overview && !errorMsg && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>載入中…（後端剛喚醒時可能要等 30 秒）</p>}
 
       {overview && overview.modules.length > 0 && <Legend />}
 
       {overview && overview.modules.length === 0 && (
-        <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>
+        <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>
           這門課還沒有安排模組，請到
           <button onClick={() => onGoToTab("modules")} style={linkBtn}>模組管理</button>
           指派或建立。
@@ -205,11 +207,11 @@ export default function MonitorTab({ courseId, onGoToTab }: { courseId: string; 
   );
 }
 
-const linkBtn: React.CSSProperties = { padding: 0, margin: "0 4px", border: "none", background: "none", color: "#86efac", fontSize: "13px", cursor: "pointer", textDecoration: "underline" };
+const linkBtn: React.CSSProperties = { padding: 0, margin: "0 4px", border: "none", background: "none", color: A.primary, fontSize: "13px", cursor: "pointer", textDecoration: "underline" };
 
 function Legend() {
   return (
-    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", fontSize: "12px", color: "#94a3b8" }}>
+    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", fontSize: "12px", color: A.muted }}>
       {(Object.keys(PROGRESS_STYLE) as Progress[]).map((s) => (
         <span key={s} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
           <span style={{ width: "12px", height: "12px", borderRadius: "3px", backgroundColor: PROGRESS_STYLE[s].bg, border: `1px solid ${PROGRESS_STYLE[s].color}` }} />
@@ -239,35 +241,35 @@ function ModuleTable({
   return (
     <section style={panel}>
       <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px", flexWrap: "wrap" }}>
-        <h2 style={{ fontSize: "15px", fontWeight: "bold", margin: 0 }}>{module.title || "（未命名模組）"}</h2>
+        <h2 style={{ fontFamily: TITLE_FONT, fontSize: "15px", fontWeight: 700, margin: 0 }}>{module.title || "（未命名模組）"}</h2>
         {!module.is_published && (
-          <span style={{ fontSize: "11px", padding: "2px 8px", borderRadius: "9999px", color: "#fbbf24", backgroundColor: "rgba(245,158,11,0.15)" }}>未發布：學生看不到</span>
+          <span style={{ fontSize: "11px", padding: "2px 8px", borderRadius: "9999px", color: A.warn, backgroundColor: A.warnSoft }}>未發布：學生看不到</span>
         )}
-        <span style={{ fontSize: "12px", color: "#94a3b8" }}>
+        <span style={{ fontSize: "12px", color: A.muted }}>
           {module.students.length} 位學生・{module.steps.length} 個關卡
         </span>
       </div>
 
       {module.steps.length === 0 ? (
-        <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>
+        <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>
           這個模組沒有啟用中的關卡，請到
           <button onClick={onGoToModules} style={linkBtn}>模組管理</button>
           新增。
         </p>
       ) : module.students.length === 0 ? (
-        <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>這門課還沒有已加入的學生。</p>
+        <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>這門課還沒有已加入的學生。</p>
       ) : (
         <div style={{ overflowX: "auto" }}>
           <table style={{ borderCollapse: "collapse", minWidth: "100%" }}>
             <thead>
               <tr>
-                <th style={{ ...th, position: "sticky", left: 0, backgroundColor: "#1e293b", minWidth: "160px" }}>學生</th>
+                <th style={{ ...th, position: "sticky", left: 0, backgroundColor: A.card, minWidth: "160px" }}>學生</th>
                 {module.steps.map((s) => (
                   <th key={s.step_id} style={{ ...th, minWidth: "120px" }}>
                     <div>
                       {s.step_order}. {s.step_title}
                     </div>
-                    <div style={{ fontWeight: "normal", color: "#64748b", marginTop: "2px" }}>
+                    <div style={{ fontWeight: "normal", color: A.muted, marginTop: "2px" }}>
                       門檻 {s.pass_score}
                       {!s.is_required && "・選修"}
                       {s.require_teacher_review && "・強制審核"}
@@ -279,16 +281,16 @@ function ModuleTable({
             <tbody>
               {module.students.map((st) => (
                 <tr key={st.user_id}>
-                  <td style={{ ...td, position: "sticky", left: 0, backgroundColor: "#1e293b", padding: "8px 10px" }}>
+                  <td style={{ ...td, position: "sticky", left: 0, backgroundColor: A.card, padding: "8px 10px" }}>
                     <button
                       onClick={() => onSelectStudent(st)}
                       title="查看學生概述"
-                      style={{ padding: 0, border: "none", background: "none", color: "#86efac", fontSize: "13px", fontWeight: "bold", cursor: "pointer", textAlign: "left" }}
+                      style={{ padding: 0, border: "none", background: "none", color: A.primary, fontSize: "13px", fontWeight: 700, cursor: "pointer", textAlign: "left" }}
                     >
                       {st.full_name || "（未填姓名）"} ›
                     </button>
-                    <div style={{ fontSize: "11px", color: "#64748b" }}>{st.email}</div>
-                    <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>
+                    <div style={{ fontSize: "11px", color: A.muted }}>{st.email}</div>
+                    <div style={{ fontSize: "11px", color: A.muted, marginTop: "2px" }}>
                       必修 {st.required_passed}/{st.required_total}・最後 {shortTime(st.last_activity_at)}
                     </div>
                   </td>
@@ -302,11 +304,11 @@ function ModuleTable({
             </tbody>
             <tfoot>
               <tr>
-                <td style={{ ...td, position: "sticky", left: 0, backgroundColor: "#1e293b", padding: "8px 10px", fontSize: "12px", color: "#94a3b8", fontWeight: "bold" }}>
+                <td style={{ ...td, position: "sticky", left: 0, backgroundColor: A.card, padding: "8px 10px", fontSize: "12px", color: A.muted, fontWeight: 700 }}>
                   全班
                 </td>
                 {module.steps.map((s) => (
-                  <td key={s.step_id} style={{ ...td, fontSize: "11px", color: "#94a3b8", padding: "8px 10px", lineHeight: 1.6 }}>
+                  <td key={s.step_id} style={{ ...td, fontSize: "11px", color: A.muted, padding: "8px 10px", lineHeight: 1.6 }}>
                     開始 {s.summary.started}・通過 {s.summary.passed}
                     <br />
                     {s.summary.needs_review > 0 && <span style={{ color: REVIEW_COLOR }}>待複核 {s.summary.needs_review} 人・</span>}
@@ -340,29 +342,29 @@ function CellButton({ cell, onClick }: { cell: Cell | undefined; onClick: () => 
         minHeight: "52px",
         padding: "6px 8px",
         borderRadius: "8px",
-        border: waiting ? `2px solid ${REVIEW_COLOR}` : `1px solid ${started ? style.color : "rgba(255,255,255,0.08)"}`,
+        border: waiting ? `2px solid ${REVIEW_COLOR}` : `1px solid ${started ? (progress === "passed" ? A.goodLine : A.faint) : A.page}`,
         backgroundColor: style.bg,
-        color: "#f8fafc",
+        color: A.ink,
         textAlign: "left",
         cursor: started ? "pointer" : "default",
         fontSize: "12px",
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", gap: "6px", alignItems: "baseline" }}>
-        <span style={{ color: style.color, fontWeight: "bold" }}>{style.text}</span>
+        <span style={{ color: style.color, fontWeight: 700 }}>{style.text}</span>
         {started && (
-          <span style={{ color: source === "teacher" ? "#86efac" : "#cbd5e1", whiteSpace: "nowrap" }}>
+          <span style={{ color: source === "teacher" ? A.primary : A.ink2, whiteSpace: "nowrap" }}>
             {source === "teacher" ? `老師 ${score}` : source === "ai" ? `AI ${score}` : "未評分"}
           </span>
         )}
       </div>
       {started && (
-        <div style={{ marginTop: "2px", color: "#64748b" }}>
+        <div style={{ marginTop: "2px", color: A.muted }}>
           作答 {cell.attempt_count} 次・提示 {cell.hints_used}
         </div>
       )}
       {waiting && (
-        <div style={{ marginTop: "4px", color: REVIEW_COLOR, fontWeight: "bold" }}>
+        <div style={{ marginTop: "4px", color: REVIEW_COLOR, fontWeight: 700 }}>
           {cell.needs_review_count} 筆待複核
           <span style={{ fontWeight: "normal" }}>：{cell.review_reasons.map((r) => REASON_TEXT[r]).join("、")}</span>
         </div>
@@ -395,20 +397,20 @@ function DetailDrawer({ courseId, student, step, onClose }: { courseId: string; 
   }, [onClose]);
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.5)", display: "flex", justifyContent: "flex-end", zIndex: 50 }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, backgroundColor: A.overlay, display: "flex", justifyContent: "flex-end", zIndex: 50 }}>
       <aside
         role="dialog"
         aria-modal="true"
         aria-labelledby="drawer-title"
         onClick={(e) => e.stopPropagation()}
-        style={{ width: "min(560px, 100%)", height: "100%", overflowY: "auto", backgroundColor: "#0f172a", borderLeft: "1px solid rgba(255,255,255,0.1)", padding: "20px", boxSizing: "border-box" }}
+        style={{ width: "min(560px, 100%)", height: "100%", overflowY: "auto", backgroundColor: A.page, borderLeft: `1px solid ${A.line}`, padding: "20px", boxSizing: "border-box" }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", marginBottom: "16px" }}>
           <div>
-            <h2 id="drawer-title" style={{ fontSize: "16px", fontWeight: "bold", margin: "0 0 4px 0" }}>
+            <h2 id="drawer-title" style={{ fontSize: "16px", fontWeight: 700, margin: "0 0 4px 0" }}>
               {student.full_name || student.email}
             </h2>
-            <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>
+            <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>
               {step.step_order}. {step.step_title}・{step.tool_title}・門檻 {step.pass_score}
             </p>
           </div>
@@ -417,42 +419,42 @@ function DetailDrawer({ courseId, student, step, onClose }: { courseId: string; 
           </button>
         </div>
 
-        {errorMsg && <p style={{ fontSize: "13px", color: "#fca5a5" }}>{errorMsg}</p>}
-        {!detail && !errorMsg && <p style={{ fontSize: "13px", color: "#94a3b8" }}>載入中…</p>}
-        {detail?.attempts.length === 0 && <p style={{ fontSize: "13px", color: "#94a3b8" }}>還沒有作答。</p>}
+        {errorMsg && <p style={{ fontSize: "13px", color: A.bad }}>{errorMsg}</p>}
+        {!detail && !errorMsg && <p style={{ fontSize: "13px", color: A.muted }}>載入中…</p>}
+        {detail?.attempts.length === 0 && <p style={{ fontSize: "13px", color: A.muted }}>還沒有作答。</p>}
 
         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
           {detail?.attempts.map((a) => (
-            <div key={a.submission_id} style={{ padding: "12px", borderRadius: "10px", backgroundColor: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+            <div key={a.submission_id} style={{ padding: "12px", borderRadius: "10px", backgroundColor: A.page, border: `1px solid ${A.page}` }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                <span style={{ fontSize: "13px", fontWeight: "bold" }}>
+                <span style={{ fontSize: "13px", fontWeight: 700 }}>
                   第 {a.attempt_number} 次・{ATTEMPT_STATUS_TEXT[a.status] ?? a.status}
                 </span>
-                <span style={{ fontSize: "11px", color: "#64748b" }}>{shortTime(a.submitted_at)}</span>
+                <span style={{ fontSize: "11px", color: A.muted }}>{shortTime(a.submitted_at)}</span>
               </div>
 
-              <p style={{ fontSize: "12px", color: "#cbd5e1", margin: "6px 0 0" }}>
+              <p style={{ fontSize: "12px", color: A.ink2, margin: "6px 0 0" }}>
                 AI：{a.ai_evaluation?.total_score ?? (a.tutor_action === "give_hint" ? "未評分（只給提示）" : a.tutor_action === "escalate" ? "未評分（建議找老師）" : "未評分")}
                 {a.ai_evaluation?.confidence != null && `・信心 ${Math.round(a.ai_evaluation.confidence * 100)}%`}
                 {a.hints.length > 0 && `・提示 ${a.hints.length} 則`}
               </p>
               {a.teacher_review && (
-                <p style={{ fontSize: "12px", color: "#86efac", margin: "4px 0 0" }}>
+                <p style={{ fontSize: "12px", color: A.primary, margin: "4px 0 0" }}>
                   教師：{DECISION_TEXT[a.teacher_review.decision] ?? a.teacher_review.decision}
                   {a.teacher_review.final_score !== null && ` ${a.teacher_review.final_score} 分`}
                   {!a.teacher_review.is_published && "（未發布）"}
                 </p>
               )}
               {a.review_reasons.length > 0 && (
-                <p style={{ fontSize: "12px", color: "#fbbf24", margin: "4px 0 0" }}>待複核：{a.review_reasons.map((r) => REASON_TEXT[r]).join("、")}</p>
+                <p style={{ fontSize: "12px", color: A.warn, margin: "4px 0 0" }}>待複核：{a.review_reasons.map((r) => REASON_TEXT[r]).join("、")}</p>
               )}
 
-              <p style={{ fontSize: "12px", color: "#94a3b8", margin: "8px 0 0", whiteSpace: "pre-wrap", lineHeight: 1.6, maxHeight: "120px", overflow: "hidden" }}>
+              <p style={{ fontSize: "12px", color: A.muted, margin: "8px 0 0", whiteSpace: "pre-wrap", lineHeight: 1.6, maxHeight: "120px", overflow: "hidden" }}>
                 {a.content}
               </p>
 
               <div style={{ marginTop: "8px" }}>
-                <Link href={`/admin/review/${a.submission_id}?course=${encodeURIComponent(courseId)}`} style={{ fontSize: "12px", color: "#86efac", textDecoration: "none" }}>
+                <Link href={`/admin/review/${a.submission_id}?course=${encodeURIComponent(courseId)}`} style={{ fontSize: "12px", color: A.primary, textDecoration: "none" }}>
                   {a.teacher_review ? "查看複核 →" : "去複核 →"}
                 </Link>
               </div>
@@ -465,10 +467,10 @@ function DetailDrawer({ courseId, student, step, onClose }: { courseId: string; 
 }
 
 const TREND_TEXT: Record<string, { text: string; color: string }> = {
-  up: { text: "▲ 進步", color: "#4ade80" },
-  down: { text: "▼ 退步", color: "#f87171" },
-  flat: { text: "— 持平", color: "#94a3b8" },
-  new: { text: "首次", color: "#94a3b8" },
+  up: { text: "▲ 進步", color: A.primary },
+  down: { text: "▼ 退步", color: A.bad },
+  flat: { text: "— 持平", color: A.muted },
+  new: { text: "首次", color: A.muted },
 };
 
 function ProfileDrawer({ student, module, onClose }: { student: StudentRow; module: ModuleOverview; onClose: () => void }) {
@@ -498,23 +500,23 @@ function ProfileDrawer({ student, module, onClose }: { student: StudentRow; modu
   const activeErrors = p?.errors.filter((e) => e.active) ?? [];
   const improved = p?.errors.filter((e) => !e.active) ?? [];
   const section: React.CSSProperties = { marginTop: "16px" };
-  const h3: React.CSSProperties = { fontSize: "13px", fontWeight: "bold", margin: "0 0 8px 0", color: "#cbd5e1" };
+  const h3: React.CSSProperties = { fontSize: "13px", fontWeight: 700, margin: "0 0 8px 0", color: A.ink2 };
 
   return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.5)", display: "flex", justifyContent: "flex-end", zIndex: 50 }}>
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, backgroundColor: A.overlay, display: "flex", justifyContent: "flex-end", zIndex: 50 }}>
       <aside
         role="dialog"
         aria-modal="true"
         aria-labelledby="profile-title"
         onClick={(e) => e.stopPropagation()}
-        style={{ width: "min(560px, 100%)", height: "100%", overflowY: "auto", backgroundColor: "#0f172a", borderLeft: "1px solid rgba(255,255,255,0.1)", padding: "20px", boxSizing: "border-box" }}
+        style={{ width: "min(560px, 100%)", height: "100%", overflowY: "auto", backgroundColor: A.page, borderLeft: `1px solid ${A.line}`, padding: "20px", boxSizing: "border-box" }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
           <div>
-            <h2 id="profile-title" style={{ fontSize: "16px", fontWeight: "bold", margin: "0 0 4px 0" }}>
+            <h2 id="profile-title" style={{ fontSize: "16px", fontWeight: 700, margin: "0 0 4px 0" }}>
               {student.full_name || student.email}・學生概述
             </h2>
-            <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>
+            <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>
               {module.title}
               {p && `・作答 ${p.attempt_count} 次（評分 ${p.evaluated_count} 次）`}
             </p>
@@ -524,13 +526,13 @@ function ProfileDrawer({ student, module, onClose }: { student: StudentRow; modu
           </button>
         </div>
 
-        <p style={{ fontSize: "11px", color: "#64748b", margin: "8px 0 0" }}>
+        <p style={{ fontSize: "11px", color: A.muted, margin: "8px 0 0" }}>
           由作答紀錄即時計算，不使用 AI；只給教師看。熟練度是各構面得分率的加權平均，越新的作答權重越高。
         </p>
 
-        {errorMsg && <p style={{ fontSize: "13px", color: "#fca5a5" }}>{errorMsg}</p>}
-        {!data && !errorMsg && <p style={{ fontSize: "13px", color: "#94a3b8" }}>載入中…</p>}
-        {p && p.evaluated_count === 0 && <p style={{ fontSize: "13px", color: "#94a3b8", marginTop: "16px" }}>還沒有被評分過的作答。</p>}
+        {errorMsg && <p style={{ fontSize: "13px", color: A.bad }}>{errorMsg}</p>}
+        {!data && !errorMsg && <p style={{ fontSize: "13px", color: A.muted }}>載入中…</p>}
+        {p && p.evaluated_count === 0 && <p style={{ fontSize: "13px", color: A.muted, marginTop: "16px" }}>還沒有被評分過的作答。</p>}
 
         {p && p.dimensions.length > 0 && (
           <div style={section}>
@@ -542,12 +544,12 @@ function ProfileDrawer({ student, module, onClose }: { student: StudentRow; modu
                 <div key={d.name} style={{ marginBottom: "8px" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", fontSize: "12px" }}>
                     <span>{d.name}</span>
-                    <span style={{ color: "#94a3b8", whiteSpace: "nowrap" }}>
+                    <span style={{ color: A.muted, whiteSpace: "nowrap" }}>
                       {pct}%・<span style={{ color: trend.color }}>{trend.text}</span>
                     </span>
                   </div>
-                  <div style={{ height: "6px", borderRadius: "3px", backgroundColor: "rgba(255,255,255,0.08)", marginTop: "4px" }}>
-                    <div style={{ width: `${pct}%`, height: "100%", borderRadius: "3px", backgroundColor: pct < 60 ? "#f59e0b" : "#22c55e" }} />
+                  <div style={{ height: "6px", borderRadius: "3px", backgroundColor: A.page, marginTop: "4px" }}>
+                    <div style={{ width: `${pct}%`, height: "100%", borderRadius: "3px", backgroundColor: pct < 60 ? A.warn : A.brand }} />
                   </div>
                 </div>
               );
@@ -558,17 +560,17 @@ function ProfileDrawer({ student, module, onClose }: { student: StudentRow; modu
         {p && (activeErrors.length > 0 || improved.length > 0) && (
           <div style={section}>
             <h3 style={h3}>常犯錯誤</h3>
-            {activeErrors.length === 0 && <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>目前沒有仍在犯的錯誤。</p>}
+            {activeErrors.length === 0 && <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>目前沒有仍在犯的錯誤。</p>}
             {activeErrors.map((e) => (
-              <p key={e.code} style={{ fontSize: "12px", margin: "0 0 4px 0", color: "#fbbf24" }}>
+              <p key={e.code} style={{ fontSize: "12px", margin: "0 0 4px 0", color: A.warn }}>
                 {e.label}・{e.count} 次
-                <span style={{ color: "#94a3b8" }}>
+                <span style={{ color: A.muted }}>
                   （{e.step_orders.filter((o) => o != null).map((o) => `步驟 ${o}`).join("、")}・最後 {shortTime(e.last_seen_at)}）
                 </span>
               </p>
             ))}
             {improved.length > 0 && (
-              <p style={{ fontSize: "12px", margin: "8px 0 0", color: "#4ade80" }}>
+              <p style={{ fontSize: "12px", margin: "8px 0 0", color: A.primary }}>
                 已改善：{improved.map((e) => `${e.label}（${shortTime(e.improved_at)}）`).join("、")}
               </p>
             )}
@@ -580,8 +582,8 @@ function ProfileDrawer({ student, module, onClose }: { student: StudentRow; modu
             <h3 style={h3}>各步驟</h3>
             {p.steps.map((s) => (
               <p key={s.step_id} style={{ fontSize: "12px", margin: "0 0 4px 0" }}>
-                {s.step_order}. {s.step_title}：{s.passed ? <span style={{ color: "#4ade80" }}>已通過</span> : "未通過"}
-                <span style={{ color: "#94a3b8" }}>
+                {s.step_order}. {s.step_title}：{s.passed ? <span style={{ color: A.primary }}>已通過</span> : "未通過"}
+                <span style={{ color: A.muted }}>
                   ・{s.attempts} 次・最佳 {s.best_score ?? "—"}・最新 {s.latest_score ?? "—"}
                 </span>
               </p>
@@ -593,7 +595,7 @@ function ProfileDrawer({ student, module, onClose }: { student: StudentRow; modu
           <div style={section}>
             <h3 style={h3}>最近的教師意見（已發布）</h3>
             {p.teacher_notes.map((n, i) => (
-              <p key={i} style={{ fontSize: "12px", margin: "0 0 6px 0", color: "#cbd5e1" }}>
+              <p key={i} style={{ fontSize: "12px", margin: "0 0 6px 0", color: A.ink2 }}>
                 步驟 {n.step_order ?? "—"}
                 {n.final_score !== null && `・${n.final_score} 分`}：{n.feedback || "（無文字）"}
               </p>
@@ -602,7 +604,7 @@ function ProfileDrawer({ student, module, onClose }: { student: StudentRow; modu
         )}
 
         {data && (
-          <p style={{ fontSize: "11px", color: "#64748b", marginTop: "16px" }}>
+          <p style={{ fontSize: "11px", color: A.muted, marginTop: "16px" }}>
             {data.saved_version ? `AI 助教目前參考的是第 ${data.saved_version} 版側寫。` : "尚未保存側寫：下一次評分後，AI 助教才會開始參考。"}
           </p>
         )}

@@ -24,6 +24,10 @@ LEGACY = {
  "rgba(56,189,248,0.08)":"primarySoft","rgba(56,189,248,0.12)":"primarySoft","rgba(56,189,248,0.35)":"goodLine","rgba(56,189,248,0.4)":"goodLine",
  "rgba(245,158,11,0.12)":"warnSoft","rgba(245,158,11,0.15)":"warnSoft","rgba(245,158,11,0.4)":"warnLine",
  "rgba(239,68,68,0.12)":"badSoft","rgba(239,68,68,0.15)":"badSoft","rgba(239,68,68,0.4)":"badLine",
+ "#93c5fd":"primary","#c4b5fd":"primary","#fdba74":"warn","#fde68a":"warn","#334155":"line","#dcfce7":"primarySoft",
+ "rgba(249,115,22,0.15)":"warnSoft","rgba(59,130,246,0.12)":"primarySoft","rgba(59,130,246,0.15)":"primarySoft","rgba(56,189,248,0.15)":"primarySoft",
+ "rgba(34,197,94,0.14)":"primarySoft","rgba(139,92,246,0.15)":"primarySoft","rgba(74,222,128,0.45)":"goodLine","rgba(239,68,68,0.5)":"badLine",
+ "rgba(148,163,184,0.35)":"faint","rgba(148,163,184,0.45)":"faint","rgba(255,255,255,0.01)":"page","rgba(255,255,255,0.02)":"page",
  "rgba(2,6,23,0.7)":"overlay","rgba(0,0,0,0.5)":"overlay","rgba(0,0,0,0.6)":"overlay",
 }
 if "--legacy" in sys.argv:
@@ -44,6 +48,7 @@ def run(path, imp):
         return "`%s`" % new if new != body else m.group(0)
     # 只處理 style 相關：雙引號字串
     src = re.sub(r'"([^"\n`$]*)"', lambda m: dq(m) if HEX.search(m.group(1)) else m.group(0), src)
+    src = re.sub(r"'([^'\n`$]*)'", lambda m: dq(m) if HEX.search(m.group(1)) else m.group(0), src)
     src = re.sub(r'`([^`]*)`', lambda m: "`%s`" % sub_inner(m.group(1), True), src)
     if src != orig and not re.search(r'import \{[^}]*\bA\b[^}]*\} from "[./]*theme"|from "@/app/theme"', src):
         m = re.search(r'import \{([^}]*)\} from "([./]*theme)";', src)

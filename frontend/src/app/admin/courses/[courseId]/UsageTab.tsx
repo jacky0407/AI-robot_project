@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, apiFetch } from "@/utils/api";
+import { A } from "../../../theme";
 
 type Bucket = { calls: number; failed: number; input_tokens: number; output_tokens: number; cost_usd: number; platform_cost_usd: number; student_key_cost_usd: number };
 type Named = Bucket & { name: string };
@@ -22,9 +23,9 @@ type Usage = {
   note: string;
 };
 
-const input: React.CSSProperties = { boxSizing: "border-box", padding: "6px 8px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "#0f172a", color: "#fff", fontSize: "13px" };
-const smallBtn: React.CSSProperties = { padding: "5px 12px", fontSize: "12px", borderRadius: "6px", border: "none", backgroundColor: "#16a34a", color: "#fff", cursor: "pointer" };
-const box: React.CSSProperties = { padding: "12px", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.08)", backgroundColor: "rgba(255,255,255,0.03)" };
+const input: React.CSSProperties = { boxSizing: "border-box", padding: "6px 8px", borderRadius: "6px", border: `1px solid ${A.line}`, backgroundColor: A.input, color: A.ink, fontSize: "13px" };
+const smallBtn: React.CSSProperties = { padding: "5px 12px", fontSize: "12px", borderRadius: "6px", border: "none", backgroundColor: A.primary, color: A.onPrimary, cursor: "pointer" };
+const box: React.CSSProperties = { padding: "12px", borderRadius: "10px", border: `1px solid ${A.page}`, backgroundColor: A.page };
 
 const usd = (v: number) => `US$${v < 1 ? v.toFixed(4) : v.toFixed(2)}`;
 const thisMonth = () => {
@@ -36,11 +37,11 @@ function Table({ title, rows }: { title: string; rows: Named[] }) {
   if (rows.length === 0) return null;
   return (
     <div style={box}>
-      <h4 style={{ fontSize: "13px", fontWeight: "bold", margin: "0 0 8px" }}>{title}</h4>
+      <h4 style={{ fontSize: "13px", fontWeight: 700, margin: "0 0 8px" }}>{title}</h4>
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
           <thead>
-            <tr style={{ color: "#94a3b8", textAlign: "left" }}>
+            <tr style={{ color: A.muted, textAlign: "left" }}>
               <th style={{ padding: "4px 6px" }}>項目</th>
               <th style={{ padding: "4px 6px", textAlign: "right" }}>次數</th>
               <th style={{ padding: "4px 6px", textAlign: "right" }}>失敗</th>
@@ -50,12 +51,12 @@ function Table({ title, rows }: { title: string; rows: Named[] }) {
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.name} style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+              <tr key={r.name} style={{ borderTop: `1px solid ${A.page}` }}>
                 <td style={{ padding: "5px 6px" }}>{r.name}</td>
                 <td style={{ padding: "5px 6px", textAlign: "right" }}>{r.calls.toLocaleString()}</td>
-                <td style={{ padding: "5px 6px", textAlign: "right", color: r.failed ? "#fbbf24" : undefined }}>{r.failed}</td>
+                <td style={{ padding: "5px 6px", textAlign: "right", color: r.failed ? A.warn : undefined }}>{r.failed}</td>
                 <td style={{ padding: "5px 6px", textAlign: "right" }}>{usd(r.platform_cost_usd)}</td>
-                <td style={{ padding: "5px 6px", textAlign: "right", color: "#94a3b8" }}>{usd(r.student_key_cost_usd)}</td>
+                <td style={{ padding: "5px 6px", textAlign: "right", color: A.muted }}>{usd(r.student_key_cost_usd)}</td>
               </tr>
             ))}
           </tbody>
@@ -106,7 +107,7 @@ export default function UsageTab({ courseId }: { courseId: string }) {
   };
 
   const b = data?.budget;
-  const barColor = b?.level === "exceeded" ? "#ef4444" : b?.level === "warn" ? "#f59e0b" : "#22c55e";
+  const barColor = b?.level === "exceeded" ? A.bad : b?.level === "warn" ? A.warn : A.brand;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -115,25 +116,25 @@ export default function UsageTab({ courseId }: { courseId: string }) {
           月份
           <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={input} />
         </label>
-        <span style={{ fontSize: "11px", color: "#64748b" }}>{data?.note}</span>
+        <span style={{ fontSize: "11px", color: A.muted }}>{data?.note}</span>
       </div>
 
-      {error && <p style={{ margin: 0, fontSize: "13px", color: "#fca5a5" }}>{error}</p>}
+      {error && <p style={{ margin: 0, fontSize: "13px", color: A.bad }}>{error}</p>}
 
       <div style={box}>
-        <h4 style={{ fontSize: "13px", fontWeight: "bold", margin: "0 0 8px" }}>每月預算（平台金鑰）</h4>
+        <h4 style={{ fontSize: "13px", fontWeight: 700, margin: "0 0 8px" }}>每月預算（平台金鑰）</h4>
         <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", fontSize: "13px" }}>
           US$
           <input type="number" min={0} step="0.5" placeholder="不限" value={budgetInput} onChange={(e) => setBudgetInput(e.target.value)} style={{ ...input, width: "110px" }} />
           <button type="button" onClick={saveBudget} style={smallBtn}>儲存</button>
-          {notice && <span style={{ fontSize: "12px", color: notice.ok ? "#86efac" : "#fca5a5" }}>{notice.text}</span>}
+          {notice && <span style={{ fontSize: "12px", color: notice.ok ? A.primary : A.bad }}>{notice.text}</span>}
         </div>
-        <p style={{ margin: "6px 0 0", fontSize: "12px", color: "#94a3b8" }}>
+        <p style={{ margin: "6px 0 0", fontSize: "12px", color: A.muted }}>
           用到 8 成會提醒；用完後學生不能開始新的作答或聊天訊息，但已經聊完的可以送出評分。學生自備金鑰不受影響。
         </p>
         {b && (
           <div style={{ marginTop: "10px" }}>
-            <div style={{ height: "8px", borderRadius: "9999px", backgroundColor: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
+            <div style={{ height: "8px", borderRadius: "9999px", backgroundColor: A.page, overflow: "hidden" }}>
               <div style={{ width: `${Math.min(b.ratio, 1) * 100}%`, height: "100%", backgroundColor: barColor }} />
             </div>
             <p style={{ margin: "6px 0 0", fontSize: "12px", color: barColor }}>
@@ -154,12 +155,12 @@ export default function UsageTab({ courseId }: { courseId: string }) {
               ["失敗次數", String(data.total.failed)],
             ].map(([label, value]) => (
               <div key={label} style={box}>
-                <div style={{ fontSize: "11px", color: "#94a3b8" }}>{label}</div>
-                <div style={{ fontSize: "20px", fontWeight: "bold", marginTop: "4px" }}>{value}</div>
+                <div style={{ fontSize: "11px", color: A.muted }}>{label}</div>
+                <div style={{ fontSize: "20px", fontWeight: 700, marginTop: "4px" }}>{value}</div>
               </div>
             ))}
           </div>
-          {data.total.calls === 0 && <p style={{ margin: 0, fontSize: "13px", color: "#94a3b8" }}>這個月還沒有 AI 用量紀錄。</p>}
+          {data.total.calls === 0 && <p style={{ margin: 0, fontSize: "13px", color: A.muted }}>這個月還沒有 AI 用量紀錄。</p>}
           <Table title="依功能" rows={data.by_feature} />
           <Table title="依機器人" rows={data.by_tool} />
           <Table title="依模型" rows={data.by_model} />

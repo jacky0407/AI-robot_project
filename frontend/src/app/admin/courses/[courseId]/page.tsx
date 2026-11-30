@@ -20,6 +20,7 @@ import ReviewTab from "./ReviewTab";
 import ExportTab from "./ExportTab";
 import MaterialsTab from "./MaterialsTab";
 import UsageTab from "./UsageTab";
+import { A, BODY_FONT, TITLE_FONT } from "../../../theme";
 
 type Tab = "monitor" | "review" | "members" | "invites" | "modules" | "materials" | "usage" | "export";
 const TABS: Tab[] = ["monitor", "review", "members", "invites", "modules", "materials", "usage", "export"];
@@ -120,18 +121,18 @@ function CourseDetail() {
   ];
 
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif", colorScheme: "dark" }}>
+    <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
       <AdminHeader />
 
       <main style={{ maxWidth: "1280px", margin: "24px auto", padding: "0 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
-        <Link href="/admin/courses" style={{ alignSelf: "flex-start", fontSize: "13px", color: "#4ade80", textDecoration: "none" }}>
+        <Link href="/admin/courses" style={{ alignSelf: "flex-start", fontSize: "13px", color: A.primary, textDecoration: "none" }}>
           ← 所有課程
         </Link>
 
-        {course === undefined && <p style={{ fontSize: "13px", color: "#94a3b8" }}>載入中…</p>}
+        {course === undefined && <p style={{ fontSize: "13px", color: A.muted }}>載入中…</p>}
         {course === null && (
           <section style={{ ...panel, textAlign: "center" }}>
-            <p style={{ margin: 0, fontSize: "14px", color: "#fbbf24" }}>{loadError || "找不到這門課程，可能已被刪除。"}</p>
+            <p style={{ margin: 0, fontSize: "14px", color: A.warn }}>{loadError || "找不到這門課程，可能已被刪除。"}</p>
           </section>
         )}
 
@@ -141,10 +142,10 @@ function CourseDetail() {
             <section style={{ ...panel, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "16px", flexWrap: "wrap" }}>
               <div style={{ minWidth: 0, flex: "1 1 360px" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                  <h1 style={{ fontSize: "20px", fontWeight: "bold", margin: 0 }}>{course.title}</h1>
-                  {course.is_archived && <span style={pill("#94a3b8", "rgba(255,255,255,0.08)")}>已封存</span>}
+                  <h1 style={{ fontFamily: TITLE_FONT, fontSize: "20px", fontWeight: 700, margin: 0 }}>{course.title}</h1>
+                  {course.is_archived && <span style={pill(A.muted, A.page)}>已封存</span>}
                 </div>
-                <p style={{ margin: "8px 0 0", fontSize: "13px", lineHeight: 1.6, color: course.description ? "#cbd5e1" : "#64748b", whiteSpace: "pre-wrap" }}>
+                <p style={{ margin: "8px 0 0", fontSize: "13px", lineHeight: 1.6, color: course.description ? A.ink2 : A.muted, whiteSpace: "pre-wrap" }}>
                   {course.description || "沒有課程簡介。"}
                 </p>
               </div>
@@ -153,7 +154,7 @@ function CourseDetail() {
                   <input type="checkbox" checked={course.require_approval} disabled={busy} onChange={(e) => updateCourse({ require_approval: e.target.checked })} />
                   加入需老師核准
                 </label>
-                <button disabled={busy} onClick={() => updateCourse({ is_archived: !course.is_archived })} style={{ ...smallBtn, color: course.is_archived ? "#4ade80" : "#f87171" }}>
+                <button disabled={busy} onClick={() => updateCourse({ is_archived: !course.is_archived })} style={{ ...smallBtn, color: course.is_archived ? A.primary : A.bad }}>
                   {course.is_archived ? "取消封存" : "封存課程"}
                 </button>
               </div>
@@ -185,14 +186,14 @@ function CourseDetail() {
                         fontWeight: active ? "bold" : "normal",
                         cursor: "pointer",
                         whiteSpace: "nowrap",
-                        color: active ? "#fff" : "#cbd5e1",
-                        backgroundColor: active ? "#16a34a" : "transparent",
+                        color: active ? A.onPrimary : A.ink2,
+                        backgroundColor: active ? A.primary : "transparent",
                       }}
                     >
                       <span>{t.label}</span>
                       <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        {t.badge && <span style={pill(active ? "#fff" : "#fbbf24", active ? "rgba(255,255,255,0.2)" : "rgba(245,158,11,0.15)")}>{t.badge}</span>}
-                        {t.count != null && <span style={{ fontSize: "12px", color: active ? "#dcfce7" : t.alert ? "#f87171" : "#94a3b8" }}>{t.count}</span>}
+                        {t.badge && <span style={pill(active ? A.onPrimary : A.warn, active ? A.line : A.warnSoft)}>{t.badge}</span>}
+                        {t.count != null && <span style={{ fontSize: "12px", color: active ? A.primarySoft : t.alert ? A.bad : A.muted }}>{t.count}</span>}
                       </span>
                     </button>
                   );
@@ -216,8 +217,8 @@ function CourseDetail() {
 
       <style>{`
         .cd-grid { grid-template-columns: 220px minmax(0, 1fr); }
-        .cd-tab:not([aria-selected="true"]):hover { background-color: rgba(255,255,255,0.06) !important; }
-        .cd-tab:focus-visible { outline: 2px solid #4ade80; outline-offset: 2px; }
+        .cd-tab:not([aria-selected="true"]):hover { background-color: ${A.page} !important; }
+        .cd-tab:focus-visible { outline: 2px solid ${A.primary}; outline-offset: 2px; }
         /* 窄螢幕：分頁改成上方橫列 */
         @media (max-width: 760px) {
           .cd-grid { grid-template-columns: minmax(0, 1fr); }

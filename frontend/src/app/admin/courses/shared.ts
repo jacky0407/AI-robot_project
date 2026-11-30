@@ -2,6 +2,7 @@
 // 後端：backend/api/courses.py
 
 import { ApiError } from "@/utils/api";
+import { A } from "../../theme";
 
 export type InvitePlan = "free" | "self_key";
 export type InviteCode = {
@@ -48,37 +49,38 @@ export const todayLocal = () => new Date().toLocaleDateString("sv-SE");
 
 export const errorText = (err: unknown, fallback: string) => (err instanceof ApiError ? err.message : fallback);
 
+// 方案 A（#64）：顏色一律從 theme.ts 取，深淺色自動切換
 export const panel: React.CSSProperties = {
-  backgroundColor: "#1e293b",
-  borderRadius: "12px",
+  backgroundColor: A.card,
+  borderRadius: "6px",
   padding: "20px",
-  border: "1px solid rgba(255,255,255,0.1)",
+  border: `1px solid ${A.line}`,
 };
 export const input: React.CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
   padding: "8px 10px",
-  borderRadius: "6px",
-  border: "1px solid rgba(255,255,255,0.2)",
-  backgroundColor: "rgba(255,255,255,0.05)",
-  color: "#fff",
-  fontSize: "13px",
-  outline: "none",
+  borderRadius: "8px",
+  border: `1px solid ${A.line}`,
+  backgroundColor: A.input,
+  color: A.ink,
+  fontSize: "14px",
 };
 export const smallBtn: React.CSSProperties = {
-  padding: "4px 10px",
-  fontSize: "12px",
-  borderRadius: "6px",
-  border: "1px solid rgba(255,255,255,0.2)",
-  backgroundColor: "transparent",
-  color: "#cbd5e1",
+  padding: "5px 12px",
+  fontSize: "13px",
+  borderRadius: "8px",
+  border: `1px solid ${A.line}`,
+  backgroundColor: A.card,
+  color: A.ink,
   cursor: "pointer",
 };
 export const pill = (color: string, bg: string): React.CSSProperties => ({
-  fontSize: "11px",
-  padding: "2px 8px",
+  fontSize: "12px",
+  padding: "2px 9px",
   borderRadius: "9999px",
   color,
   backgroundColor: bg,
+  border: bg === A.page ? `1px solid ${A.line}` : "none",
   whiteSpace: "nowrap",
 });
