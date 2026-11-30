@@ -8,7 +8,7 @@ import { DEFAULT_AFTER_LOGIN, safeNext, withNext } from "@/utils/redirect";
 import { APP_ICON, APP_NAME, APP_NAME_ZH } from "./brand";
 import { A, BODY_FONT, BTN_PRIMARY, BTN_SECONDARY, CARD, TITLE_FONT } from "./theme";
 import ThemeToggle from "./ThemeToggle";
-import { LOGIN_STYLE_CSS, LoginStylePicker, useLoginStyle } from "./LoginStyles";
+import { LoginStylePicker, useLoginStyle } from "./LoginStyles";
 
 const CALLBACK_ERRORS: Record<string, string> = {
   link_expired: "驗證連結已失效或已被使用。若你已點過驗證信，請直接登入；否則請重新註冊以取得新的驗證信。",
@@ -39,7 +39,7 @@ export default function Home() {
 }
 
 function HomeContent() {
-  // 登入頁的風格預覽（只有登入頁）
+  // 介面風格預覽：切換選單只在登入頁，選了全站套用
   const [loginStyle, setLoginStyle] = useLoginStyle();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -201,14 +201,12 @@ function HomeContent() {
   };
 
   return (
-    // data-login-style：登入頁的風格預覽（LoginStyles.tsx），在這一層覆寫顏色變數
+    // 風格預覽（LoginStyles.tsx）：選擇掛在 <html data-style>，全站套用；切換選單只放在登入頁
     <div
       className="login-root"
-      data-login-style={loginStyle}
       style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT, padding: "64px 24px 24px", boxSizing: "border-box" }}
     >
-      <style>{LOGIN_STYLE_CSS}</style>
-      {/* 右上角：風格切換（只有登入頁有）＋深淺色 */}
+      {/* 右上角：風格切換（只有登入頁有，選了全站套用）＋深淺色 */}
       <div style={{ position: "fixed", top: "16px", right: "16px", zIndex: 10, display: "flex", alignItems: "center", gap: "8px" }}>
         <LoginStylePicker value={loginStyle} onChange={setLoginStyle} />
         <ThemeToggle />
