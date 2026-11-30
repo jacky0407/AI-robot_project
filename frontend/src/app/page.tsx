@@ -8,6 +8,7 @@ import { DEFAULT_AFTER_LOGIN, safeNext, withNext } from "@/utils/redirect";
 import { APP_ICON, APP_NAME, APP_NAME_ZH } from "./brand";
 import { A, BODY_FONT, BTN_PRIMARY, BTN_SECONDARY, CARD, TITLE_FONT } from "./theme";
 import ThemeToggle from "./ThemeToggle";
+import { LoginStylePicker, useLoginStyle } from "./LoginStyles";
 
 const CALLBACK_ERRORS: Record<string, string> = {
   link_expired: "驗證連結已失效或已被使用。若你已點過驗證信，請直接登入；否則請重新註冊以取得新的驗證信。",
@@ -38,6 +39,8 @@ export default function Home() {
 }
 
 function HomeContent() {
+  // 介面風格預覽：切換選單只在登入頁，選了全站套用
+  const [loginStyle, setLoginStyle] = useLoginStyle();
   const router = useRouter();
   const searchParams = useSearchParams();
   // 被導來登入前原本要去的頁面（例如 XR 系統的 /xr/）；登入後回到那裡，否則到系統選擇頁
@@ -198,14 +201,20 @@ function HomeContent() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT, padding: "24px" }}>
-      <div style={{ position: "fixed", top: "16px", right: "16px" }}>
+    // 風格預覽（LoginStyles.tsx）：選擇掛在 <html data-style>，全站套用；切換選單只放在登入頁
+    <div
+      className="login-root"
+      style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT, padding: "64px 24px 24px", boxSizing: "border-box" }}
+    >
+      {/* 右上角：風格切換（只有登入頁有，選了全站套用）＋深淺色 */}
+      <div style={{ position: "fixed", top: "16px", right: "16px", zIndex: 10, display: "flex", alignItems: "center", gap: "8px" }}>
+        <LoginStylePicker value={loginStyle} onChange={setLoginStyle} />
         <ThemeToggle />
       </div>
-      <div style={{ textAlign: "center", marginBottom: "32px" }}>
+      <div className="login-hero" style={{ textAlign: "center", marginBottom: "32px" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={APP_ICON} alt="" width={64} height={64} style={{ display: "block", margin: "0 auto 12px" }} />
-        <span style={{ padding: "4px 12px", fontSize: "12px", borderRadius: "9999px", backgroundColor: A.page, border: `1px solid ${A.line}`, color: A.ink2 }}>
+        <span className="login-brand" style={{ padding: "4px 12px", fontSize: "12px", borderRadius: "9999px", backgroundColor: A.page, border: `1px solid ${A.line}`, color: A.ink2 }}>
           {APP_NAME}
         </span>
         {/* 手機上依螢幕寬度縮小字級，11 個字放得進一行，不會只剩「室」掉到第二行 */}
@@ -218,12 +227,13 @@ function HomeContent() {
       </div>
 
       {existingUser && (
-        <div style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "12px 14px", borderRadius: "6px", backgroundColor: A.primarySoft, borderLeft: `3px solid ${A.primary}`, color: A.ink, fontSize: "14px" }}>
+        <div className="login-note" style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "12px 14px", borderRadius: "6px", backgroundColor: A.primarySoft, borderLeft: `3px solid ${A.primary}`, color: A.ink, fontSize: "14px" }}>
           <div style={{ marginBottom: "8px" }}>目前已登入：{existingUser.email}</div>
           <div style={{ display: "flex", gap: "8px" }}>
             <button
               type="button"
               onClick={handleContinue}
+              className="login-btn-primary"
               style={{ ...BTN_PRIMARY, padding: "7px 14px", fontSize: "13px" }}
             >
               繼續使用
@@ -231,6 +241,7 @@ function HomeContent() {
             <button
               type="button"
               onClick={handleSignOut}
+              className="login-btn-secondary"
               style={{ ...BTN_SECONDARY, padding: "7px 14px", fontSize: "13px", fontWeight: 500 }}
             >
               登出
@@ -240,18 +251,18 @@ function HomeContent() {
       )}
 
       {shownError && (
-        <div style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "10px 14px", borderRadius: "6px", backgroundColor: A.badSoft, borderLeft: `3px solid ${A.bad}`, color: A.ink, fontSize: "14px" }}>
+        <div className="login-note" role="alert" style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "10px 14px", borderRadius: "6px", backgroundColor: A.badSoft, borderLeft: `3px solid ${A.bad}`, color: A.ink, fontSize: "14px" }}>
           {shownError}
         </div>
       )}
 
       {infoMsg && (
-        <div style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "10px 14px", borderRadius: "6px", backgroundColor: A.primarySoft, borderLeft: `3px solid ${A.primary}`, color: A.ink, fontSize: "14px" }}>
+        <div className="login-note" role="status" style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "10px 14px", borderRadius: "6px", backgroundColor: A.primarySoft, borderLeft: `3px solid ${A.primary}`, color: A.ink, fontSize: "14px" }}>
           {infoMsg}
         </div>
       )}
 
-      <div style={{ ...CARD, width: "100%", maxWidth: "380px", boxSizing: "border-box", padding: "0 28px 28px" }}>
+      <div className="login-card" style={{ ...CARD, width: "100%", maxWidth: "380px", boxSizing: "border-box", padding: "0 28px 28px", overflow: "hidden" }}>
         {/* 登入／註冊頁籤：跟學生頁首一樣，直角方框、目前的用主色字＋底線 */}
         <div style={{ display: "flex", margin: "0 -28px 20px", borderBottom: `1px solid ${A.line}` }}>
           {[
@@ -277,6 +288,7 @@ function HomeContent() {
                 boxShadow: isLoginMode === tab.value ? `inset 0 -3px 0 ${A.primary}` : "none",
               }}
               className="auth-tab"
+              aria-pressed={isLoginMode === tab.value}
             >
               {tab.label}
             </button>
@@ -298,6 +310,7 @@ function HomeContent() {
           type="button"
           onClick={handleGoogleLogin}
           disabled={googleLoading}
+          className="login-google"
           style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", minHeight: "44px", padding: "10px", borderRadius: "8px", border: `1px solid ${A.line}`, backgroundColor: A.input, color: A.ink, fontWeight: 700, fontSize: "14px", cursor: googleLoading ? "not-allowed" : "pointer", opacity: googleLoading ? 0.5 : 1 }}
         >
           <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
@@ -324,6 +337,7 @@ function HomeContent() {
               placeholder="姓名 / 稱呼"
               value={formData.name}
               onChange={handleChange}
+              className="login-input"
               style={inputStyle}
             />
           )}
@@ -335,6 +349,7 @@ function HomeContent() {
             placeholder="電子信箱 (Email)"
             value={formData.email}
             onChange={handleChange}
+            className="login-input"
             style={inputStyle}
           />
 
@@ -346,6 +361,7 @@ function HomeContent() {
               placeholder="密碼"
               value={formData.password}
               onChange={handleChange}
+              className="login-input"
               style={{ ...inputStyle, width: "100%" }}
             />
             {/* 忘記密碼連結 */}
@@ -364,6 +380,7 @@ function HomeContent() {
           <button
             type="submit"
             disabled={submitting}
+            className="login-btn-primary"
             style={{ ...BTN_PRIMARY, marginTop: "8px", minHeight: "44px", opacity: submitting ? 0.5 : 1 }}
           >
             {submitting ? "處理中..." : isLoginMode ? "登入並進入系統" : "建立帳號"}
