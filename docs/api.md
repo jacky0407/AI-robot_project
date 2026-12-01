@@ -1379,6 +1379,15 @@ data: {"overall_coherent": false, "passed_checks": 2, "failed_checks": 1, "stren
 - 學生：模組要已發布（否則 `404 MODULE_NOT_FOUND`）；權限同 `check_step_access`
 - 傳訊息照舊用 `POST /api/chat/sessions/:session_id/steps/:step_id/messages`，`step_id` 帶 `room.step_id`
 
+#### 分層提示（方案 C，2026-12-01 決定）
+老師在機器人的 `teaching_strategy.hints` 寫第 1、2、3… 層，每層 `trigger` = `score_below_threshold`（沒過時自動給）或 `student_request`（學生要了才給），依序給。
+
+- **送出評分沒過**（分數模式、`revision_required`）：下一層是「自動給」就附在評分結果後面（SSE `hint`、`bot_reply`，訊息 `routed_by = "hint"`），作答的 `tutor_action = give_hint`；下一層要學生自己按時只送 `hint_status`。分數低於 60% 且這個階段已經沒過 3 次以上 → 改成建議找老師（SSE `escalate`，`tutor_action = escalate`），不給提示。送出即通過、老師複核的階段不自動給
+- **`POST /api/chat/sessions/:session_id/steps/:step_id/hint`**（學生按「我需要提示」，JSON）：給下一層（不論哪種觸發），**不扣每日次數**；回 `{hint, message, status}`。還沒送出過評分 → `400 NO_ATTEMPT_YET`；提示用完 → `hint = null`、`message` 是說明文字。AI 預算用完 → `429`
+- 老師沒寫提示時由 AI 依評分最弱的構面產生，最多 3 層
+- 每則提示寫進 `prompt_logs`（掛在這個階段最新一次作答），也存成一則聊天訊息；訊息多 `hint: {level, trigger, source}`
+- `room.hints = {available, used, total, needs_attempt}`：`total = null` 代表由 AI 產生
+
 #### 教師端：`GET /api/chat/modules/:module_id/users/:user_id`
 某位學生在整個模組的對話，每則多 `stage`（「階段 2：現況描述」）；另有 `stages[]`（`passed`、`form_pending`）。只限教師端，不扣次數、不呼叫 AI。前端在學習監控的「學生概述」裡。
 

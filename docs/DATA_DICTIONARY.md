@@ -100,7 +100,7 @@
 | `sent_at` | 訊息時間 | UTC，ISO 8601 | — | `chat_messages.created_at` |
 | `role` | 誰說的 | `student`／`bot` | — | `chat_messages.role` |
 | `bot_name` | 回答的機器人在聊天室的名稱 | 文字 | 學生訊息空白 | `chat_messages.bot_name`（當時的名稱） |
-| `routed_by` | 為什麼由這個機器人回答 | `mention` 學生 @ 指定／`router` 調度員依內容選／`only_bot` 聊天室只有一個對話機器人／`evaluate` 評分結果 | 學生訊息空白 | `chat_messages.routing.by` |
+| `routed_by` | 為什麼由這個機器人回答 | `mention` 學生 @ 指定／`router` 調度員依內容選／`only_bot` 聊天室只有一個對話機器人／`evaluate` 評分結果／`hint` 分層提示／`escalate` 建議找老師 | 學生訊息空白 | `chat_messages.routing.by`；聊天室的提示也記在 `prompt_logs`（算進「作答」資料集的 `hints_used`、`hint_levels`） |
 | `routing_reason` | 調度員選這個機器人的理由 | 文字 | 學生訊息空白 | `routing.reason` |
 | `is_tutor` | 這則是不是學習助教的回覆 | `True`／`False` | 學生訊息空白 | 有 `routing.answer_mode` 就是 |
 | `answer_mode` | 學習助教這次是引導還是直接給答案 | `guide`／`answer` | 不是學習助教時空白 | `routing.answer_mode`（同一個問題問到 `TUTOR_ANSWER_AFTER` 次才 `answer`） |
@@ -200,6 +200,8 @@ erDiagram
 | | `router` | 調度員依內容選的 |
 | | `only_bot` | 聊天室只有一個對話機器人 |
 | | `evaluate` | 評分機器人的評分結果 |
+| | `hint` | 分層提示：沒過時自動給，或學生按「我需要提示」（`routing.hint_level`、`hint_trigger`、`hint_source`） |
+| | `escalate` | 分數低於 60% 且這個階段沒過 3 次以上，建議找老師 |
 | `chat_messages.routing.answer_mode` | `guide` | 學習助教只引導、不給答案 |
 | | `answer` | 同一個問題問到設定次數，助教直接給答案 |
 | `forms.trigger_timing` | `pre_practice` | 練習前：這一關還沒填過就出現 |
