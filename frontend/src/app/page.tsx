@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import { DEFAULT_AFTER_LOGIN, safeNext, withNext } from "@/utils/redirect";
-import { APP_ICON, APP_NAME, APP_NAME_ZH } from "./brand";
+import { APP_ICON, HERO } from "./brand";
 import { A, BODY_FONT, BTN_PRIMARY, BTN_SECONDARY, CARD, TITLE_FONT } from "./theme";
 import ThemeToggle from "./ThemeToggle";
 import { LoginStylePicker, useLoginStyle } from "./LoginStyles";
@@ -211,18 +211,30 @@ function HomeContent() {
         <LoginStylePicker value={loginStyle} onChange={setLoginStyle} />
         <ThemeToggle />
       </div>
-      <div className="login-hero" style={{ textAlign: "center", marginBottom: "32px" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={APP_ICON} alt="" width={64} height={64} style={{ display: "block", margin: "0 auto 12px" }} />
-        <span className="login-brand" style={{ padding: "4px 12px", fontSize: "12px", borderRadius: "9999px", backgroundColor: A.page, border: `1px solid ${A.line}`, color: A.ink2 }}>
-          {APP_NAME}
-        </span>
-        {/* 手機上依螢幕寬度縮小字級，11 個字放得進一行，不會只剩「室」掉到第二行 */}
-        <h1 style={{ fontFamily: TITLE_FONT, fontSize: "clamp(20px, 7vw, 32px)", fontWeight: 700, margin: "16px 0 8px 0", color: A.ink, textWrap: "balance" }}>
-          {APP_NAME_ZH}
+      {/* 品牌區（依團隊提供的圖）：圖示＋英文名稱、中文名稱、副標、分隔線、英文標語、中文標語；字級隨螢幕寬度縮放 */}
+      <div className="login-hero" style={{ width: "100%", maxWidth: "640px", textAlign: "center", marginBottom: "36px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "clamp(10px, 3vw, 18px)" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={APP_ICON} alt="" className="hero-icon" style={{ width: "clamp(40px, 11vw, 64px)", height: "auto", flexShrink: 0 }} />
+          <span className="hero-name" style={{ fontFamily: BODY_FONT, fontSize: "clamp(34px, 10vw, 56px)", fontWeight: 700, letterSpacing: "-0.01em", lineHeight: 1.1, color: A.ink }}>
+            {HERO.name}
+          </span>
+        </div>
+        <h1 style={{ fontFamily: BODY_FONT, fontSize: "clamp(26px, 8vw, 42px)", fontWeight: 900, letterSpacing: "0.04em", margin: "clamp(14px, 3vw, 22px) 0 0", color: A.ink, lineHeight: 1.3 }}>
+          {HERO.title}
         </h1>
-        <p style={{ fontSize: "14px", color: A.muted, margin: 0 }}>
-          學生、教師與工作人員都從這裡登入，系統會依帳號身分開啟對應功能
+        <p style={{ fontSize: "clamp(17px, 4.8vw, 26px)", color: A.muted, margin: "clamp(8px, 2vw, 14px) 0 0", lineHeight: 1.5 }}>{HERO.subtitle}</p>
+        <hr className="hero-rule" style={{ border: "none", borderTop: `1px solid ${A.line}`, margin: "clamp(20px, 5vw, 32px) 0" }} />
+        <p lang="en" style={{ fontSize: "clamp(20px, 5.6vw, 30px)", fontWeight: 700, fontStyle: "italic", color: A.ink, margin: 0, lineHeight: 1.3 }}>
+          {HERO.motto}
+        </p>
+        <p style={{ fontSize: "clamp(16px, 4.4vw, 23px)", color: A.muted, margin: "clamp(10px, 2.5vw, 16px) 0 0", lineHeight: 1.6 }}>
+          {/* 窄螢幕在逗號後換行，不會把「讓專業」拆開 */}
+          {HERO.slogan.split(/(?<=，)/).map((part) => (
+            <span key={part} style={{ display: "inline-block" }}>
+              {part}
+            </span>
+          ))}
         </p>
       </div>
 
