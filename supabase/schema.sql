@@ -412,9 +412,12 @@ CREATE TABLE IF NOT EXISTS public.course_materials (
     chunk_count INT NOT NULL DEFAULT 0,
     created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
+    visible_to_students BOOLEAN NOT NULL DEFAULT false,  -- 學生可以在課程頁「教材」看（migration 033）
+    content TEXT,                                        -- 教材全文，給學生看（033；之前的教材由切段拼回）
     CONSTRAINT course_materials_owner_check CHECK ((course_id IS NULL) <> (tool_id IS NULL))
 );
 CREATE INDEX IF NOT EXISTS course_materials_tool_idx ON public.course_materials (tool_id);
+CREATE INDEX IF NOT EXISTS course_materials_course_visible_idx ON public.course_materials (course_id, visible_to_students);  -- 033
 
 CREATE TABLE IF NOT EXISTS public.material_chunks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -162,7 +162,7 @@ class TestMaterialsApi:
 
     def test_create_list_and_delete(self):
         db = self.db()
-        res = self.call("POST", "/materials", db, json={"title": "IEP 指引", "content": LESSON})
+        res = self.call("POST", "/materials", db, json={"title": "IEP 指引", "content": LESSON, "visible_to_students": False})
         assert res.status_code == 201
         material_id = res.json()["data"]["id"]
 
@@ -172,7 +172,7 @@ class TestMaterialsApi:
         assert db.rows("course_materials") == []
 
     def test_pii_is_rejected(self):
-        res = self.call("POST", "/materials", self.db(), json={"title": "個案", "content": "身分證 A123456789"})
+        res = self.call("POST", "/materials", self.db(), json={"title": "個案", "content": "身分證 A123456789", "visible_to_students": False})
         assert res.status_code == 400
         assert res.json()["detail"]["code"] == "PII_DETECTED"
 

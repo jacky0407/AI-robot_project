@@ -152,7 +152,7 @@ def upload(db, filename, data, title=""):
         return client.post(
             f"/api/courses/{COURSE}/materials/upload",
             files={"file": (filename, data, "application/octet-stream")},
-            data={"title": title},
+            data={"title": title, "visible_to_students": "false"},
         )
 
 

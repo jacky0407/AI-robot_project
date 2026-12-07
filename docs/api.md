@@ -1448,13 +1448,26 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 
 | 端點（限教師端） | 說明 |
 |---|---|
-| `GET /api/courses/:course_id/materials` | 教材清單（`title`、`char_count`、`chunk_count`…） |
-| `POST /api/courses/:course_id/materials` | `{title, content}`（最多 200,000 字）→ 切段、算向量、存入；`400 EMPTY_MATERIAL / MATERIAL_TOO_LONG / PII_DETECTED`、`502 EMBEDDING_FAILED` |
-| `POST /api/courses/:course_id/materials/upload` | multipart：`file`（pdf、docx、pptx、txt、md，≤ 20 MB；PDF ≤ 300 頁）、`title`（選填，預設檔名）→ 取文字後同上；`400 UNSUPPORTED_FILE / FILE_TOO_LARGE / BROKEN_FILE / EMPTY_FILE`，掃描的 PDF 沒有文字層回 `EMPTY_MATERIAL` |
+| `GET /api/courses/:course_id/materials` | 教材清單（`title`、`char_count`、`chunk_count`、`visible_to_students`…） |
+| `POST /api/courses/:course_id/materials` | `{title, content, visible_to_students}`（`visible_to_students` 必填；最多 200,000 字）→ 切段、算向量、存入；`400 EMPTY_MATERIAL / MATERIAL_TOO_LONG / PII_DETECTED`、`502 EMBEDDING_FAILED` |
+| `POST /api/courses/:course_id/materials/upload` | multipart：`file`（pdf、docx、pptx、txt、md，≤ 20 MB；PDF ≤ 300 頁）、`title`（選填，預設檔名）、`visible_to_students`（必填，`true`／`false`）→ 取文字後同上；`400 UNSUPPORTED_FILE / FILE_TOO_LARGE / BROKEN_FILE / EMPTY_FILE`，掃描的 PDF 沒有文字層回 `EMPTY_MATERIAL` |
 | `GET /api/courses/:course_id/materials/:id/chunks` | 看切段結果 |
+| `PATCH /api/courses/:course_id/materials/:id` | `{visible_to_students}` 改學生可不可以看；舊教材（沒有全文）打開給學生時把切段拼回存成全文 |
 | `DELETE /api/courses/:course_id/materials/:id` | 刪除（切段一起刪） |
 
 上傳的檔案只依內容判斷格式（不只看副檔名），取出文字（`core/file_text.py`）後走同一個 `core/materials.add_material()`；原始檔不保存。
+
+#### 學生看老師核准的教材（migration 033）
+
+老師新增／上傳教材時一定要選學生可不可以看（`visible_to_students`，沒帶回 422）；選可以的，連全文（取出的文字）一起存進 `course_materials.content`。
+學生在課程頁左欄的「教材」打開 `/student/courses/:course_id/materials` 看。
+
+| 端點（課程 active 成員或教師） | 說明 |
+|---|---|
+| `GET /api/courses/:course_id/student-materials` | 開放給學生的教材清單（`id`、`title`、`source_type`、`char_count`、`created_at`，新的在前），不含全文 |
+| `GET /api/courses/:course_id/student-materials/:id` | 一份教材的全文（`content`）；沒開放的回 `404 MATERIAL_NOT_FOUND` |
+
+不是課程成員（或還在等核准）回 `403 NOT_COURSE_MEMBER`；還沒跑 033 回 `503 MIGRATION_REQUIRED`。
 
 ---
 
