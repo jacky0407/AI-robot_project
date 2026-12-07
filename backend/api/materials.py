@@ -41,6 +41,7 @@ from core.ai_usage import UsageContext, track_usage
 from core.auth import CurrentUser, get_current_user, require_staff
 from core.chat_room import migration_missing
 from core.file_text import MAX_FILE_BYTES, FileTextError, extract_text
+from core.files import purge_storage
 from core.materials import MAX_MATERIAL_CHARS, MaterialError, add_material, material_full_text
 from database.client import get_supabase
 
@@ -208,6 +209,7 @@ async def delete_material(course_id: UUID, material_id: UUID, user: CurrentUser 
                .eq("course_id", str(course_id)).eq("id", str(material_id)).execute())
     if not res.data:
         raise _error(status.HTTP_404_NOT_FOUND, "MATERIAL_NOT_FOUND", "找不到這份教材")
+    purge_storage(db)  # 原始檔的資料列已連帶刪除，這裡刪 Storage 的檔（034）
     return {"success": True, "message": "已刪除教材"}
 
 
@@ -334,4 +336,5 @@ async def delete_tool_material(tool_id: UUID, material_id: UUID, user: CurrentUs
                     .eq("tool_id", tool_id).eq("id", str(material_id)).execute())
     if not res.data:
         raise _error(status.HTTP_404_NOT_FOUND, "MATERIAL_NOT_FOUND", "找不到這份參考檔")
+    purge_storage(db)
     return {"success": True, "message": "已刪除參考檔"}

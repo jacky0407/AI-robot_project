@@ -59,6 +59,7 @@ Summer_project/
 │   │   ├── step_unlock.py      步驟解鎖：前面的必修步驟通過才解鎖（check_step_unlocked）
 │   │   ├── practice_session.py 練習 Session：第一次送出時建立並檢查擁有者（ensure_session）
 │   │   ├── privacy.py          PII 正規表達式
+│   │   ├── files.py            上傳的原始檔：Supabase Storage 存檔、下載權限與連結、刪除（#112）
 │   │   └── ai/                 ← 見 LLM_SYSTEM.md（含 memory.py 機器人記憶）
 │   ├── database/client.py      get_supabase()：每個執行緒各一個 client
 │   └── tests/                  單元測試（數量以 py -m pytest -q 為準）
@@ -138,6 +139,7 @@ SSE 事件欄位見 [LLM_SYSTEM.md 第 5 節](./LLM_SYSTEM.md)。
 | `/api/courses/{id}/modules/*` | 指派、取消限教師端 | 模組 ↔ 課程 |
 | `/api/modules/*` | 讀取限教師端；新增、修改、刪除、排序、發布只限 owner | 有作答的步驟不能刪、不能換機器人，只能停用；需要 migration 010 |
 | `/api/tool-requests/*` | 學生申請；核准、退回限教師端 | 核准時設定期限與每日次數 |
+| `/api/files/*`、`GET /api/courses/{id}/files` | 下載：教師端、檔案主人、可下載教材的課程成員；管理限教師端 | 原始檔在私有 bucket，連結 5 分鐘有效；需要 migration 034 |
 | `GET /api/health` | 不需登入 | |
 
 「教師端」= `profiles.role` 為 owner 或 assistant。

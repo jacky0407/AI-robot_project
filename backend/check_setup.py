@@ -38,6 +38,8 @@ EXPECTED_TABLES = [
     "ai_usage_logs",      # migration 028：AI 用量與費用
     "templates",          # migration 023：機器人與模組的範本
     "audit_logs",         # migration 026：操作稽核紀錄（只能新增）
+    "stored_files",       # migration 034：上傳的原始檔
+    "storage_deletions",  # migration 034：等著從 Storage 刪掉的檔
 ]
 
 # 只靠 migration 建立的資料表 → 缺少時要跑哪一支
@@ -55,6 +57,8 @@ TABLE_MIGRATIONS = {
     "ai_usage_logs": "028_ai_usage.sql",
     "templates": "023_templates.sql",
     "audit_logs": "026_audit_logs.sql",
+    "stored_files": "034_stored_files.sql",
+    "storage_deletions": "034_stored_files.sql",
 }
 
 # migration 001 / 003 / 008 之後才有的欄位（新建資料庫跑 schema.sql 就會有）

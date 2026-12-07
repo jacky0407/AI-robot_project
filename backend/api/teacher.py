@@ -25,6 +25,7 @@ from postgrest.exceptions import APIError
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from core.audit import record
+from core.files import purge_storage
 from core.auth import CurrentUser, require_staff
 from core.tool_lock import (
     LockMigrationRequired,
@@ -361,6 +362,7 @@ async def delete_ai_tool(tool_id: str, user: CurrentUser = Depends(require_staff
             detail="找不到該 AI 機器人或已被刪除"
         )
 
+    purge_storage(supabase)  # 參考檔的資料列已連帶刪除，這裡刪 Storage 的檔（034）
     record(supabase, user, "tool.delete", target_type="tool", target_id=tool_id,
            detail={"title": (res.data[0] or {}).get("title")})
     return {"success": True, "message": "已成功刪除 AI 機器人"}

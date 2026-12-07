@@ -32,6 +32,7 @@ from typing import Optional
 
 from core.audit import record
 from core.auth import STAFF_ROLES, CurrentUser
+from core.files import anonymize_attachment_names, delete_user_files, purge_storage
 
 logger = logging.getLogger(__name__)
 
@@ -200,10 +201,19 @@ def deidentify(db, actor: CurrentUser, user_id: str, reason: str) -> dict:
     """
     姓名、Email 換成匿名研究編號，學習歷程保留；不能復原。
     Supabase Auth 的 Email 也換掉並封鎖登入（原本的 Email 不再留在任何地方）。
+    在聊天室附的原始檔刪掉、附檔名稱換掉：檔名與文件屬性裡可能有本人姓名（#112）。
     """
     target = get_profile(db, user_id)
     check_can_manage(db, actor, target, "deidentify")
     _require_status(target, ("active", "disabled"), "去識別化")
+
+    # 先處理檔案：去識別化後不能再做第二次，這步失敗就整個不執行，老師可以重試
+    try:
+        delete_user_files(db, user_id)
+        anonymize_attachment_names(db, user_id)
+    except Exception as e:  # noqa: BLE001
+        logger.exception("去識別化時處理學生附檔失敗（user_id=%s）", user_id)
+        raise AccountError(502, "FILE_CLEANUP_FAILED", "無法處理學生上傳的檔案，去識別化沒有執行，請稍後再試") from e
 
     anon_id = research_id_for(db, user_id)
     anon_email = f"{anon_id.lower()}@{DEIDENTIFIED_EMAIL_DOMAIN}"
@@ -314,4 +324,5 @@ def purge_due(db, actor: CurrentUser, now: Optional[datetime] = None) -> dict:
             "requested_at": target.get("status_changed_at"),
             "deleted": ok,
         })
+    purge_storage(db)  # 學生附的檔的資料列已跟著帳號刪除，這裡刪 Storage 的檔（034）
     return {"purged": purged, "failed": failed}

@@ -180,6 +180,7 @@ erDiagram
 | `chat_room_bots`、`chat_messages` | 聊天室的機器人設定（某個階段或整個模組共用）、一則聊天訊息 | 誰說的、哪個機器人回答、調度理由、助教引用與是否直接給答案。一個模組一個聊天室（#108）：訊息仍記在各階段的 `step_id`，匯出的 `step_order`、`step_title` 就是「階段」 | 020、021、030 |
 | `learner_profiles` | 學習者側寫的一個版本（只新增不覆蓋） | 錯誤習慣、構面掌握度隨時間的變化 | 015 |
 | `course_materials`、`material_chunks` | 課程教材、教材切段 | 學習助教的參考資料 | 021 |
+| `stored_files`、`storage_deletions` | 一個上傳的原始檔、一個等著從 Storage 刪掉的檔 | 不匯出；課程封存時刪除 | 034 |
 | `forms`、`form_responses` | 機器人的一份表單的一個版本、一次填答或略過 | 前後測、反思、研究問卷；連到作答與當時的 AI 分數 | schema、029 |
 | `export_logs` | 一次匯出 | 稽核：誰、何時、什麼條件、幾筆 | 018 |
 | `ai_usage_logs` | 一次 AI 呼叫 | 功能、模型、輸入／輸出 token、估計費用（依價目表）、延遲、成功與否、平台或學生自備金鑰 | 028 |

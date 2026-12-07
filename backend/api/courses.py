@@ -37,6 +37,7 @@ from pydantic import BaseModel, Field
 from core.access import today_taipei
 from core.audit import record
 from core.auth import CurrentUser, get_current_user, require_staff
+from core.files import delete_course_files
 from core.user_api_keys import has_key
 from database.client import get_supabase
 
@@ -361,7 +362,10 @@ async def list_courses(
 
 @router.patch("/{course_id}")
 async def update_course(course_id: UUID, body: UpdateCourseRequest, user: CurrentUser = Depends(require_staff)):
-    """修改課程名稱、說明、是否需審核、是否封存"""
+    """
+    修改課程名稱、說明、是否需審核、是否封存。
+    封存 = 課程結束：這門課的教材原始檔、學生附的檔會刪除，取消封存也救不回來（#112）
+    """
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         raise _error(status.HTTP_400_BAD_REQUEST, "NO_CHANGES", "沒有要修改的欄位")
@@ -372,7 +376,19 @@ async def update_course(course_id: UUID, body: UpdateCourseRequest, user: Curren
     res = supabase.table("courses").update(changes).eq("id", str(course_id)).execute()
     if not res.data:
         raise _error(status.HTTP_404_NOT_FOUND, "COURSE_NOT_FOUND", "找不到這門課程")
-    return {"data": res.data[0], "message": "課程已更新"}
+    message = "課程已更新"
+    if changes.get("is_archived"):
+        try:
+            deleted = delete_course_files(supabase, str(course_id))
+        except Exception:  # noqa: BLE001 - 課程已經封存，不能回失敗；請老師再按一次
+            logger.exception("封存課程時刪除檔案失敗（course_id=%s）", course_id)
+            message = "課程已封存，但檔案沒有刪除成功，請取消封存後再封存一次"
+        else:
+            if deleted:
+                message = f"課程已封存，並刪除 {deleted} 個檔案"
+                record(supabase, user, "course.delete_files", target_type="course", target_id=course_id,
+                       detail={"files": deleted})
+    return {"data": res.data[0], "message": message}
 
 
 # ──────────────────────────────────────────

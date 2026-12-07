@@ -40,6 +40,7 @@ ACTIONS: dict[str, str] = {
     "permission.reject": "拒絕或撤銷自主探索申請",
     "member.update": "修改課程成員狀態",
     "invite_code.delete": "刪除邀請碼（含移除學生）",
+    "course.delete_files": "封存課程時刪除檔案",
     "account.disable": "停用帳號",
     "account.enable": "恢復帳號",
     "account.deidentify": "帳號去識別化",
