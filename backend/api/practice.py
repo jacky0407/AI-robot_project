@@ -697,7 +697,7 @@ async def get_module_progress(module_id: str, user: CurrentUser = Depends(get_cu
     目前登入者在模組裡每個啟用中步驟的進度與解鎖狀態（core/step_unlock.py）。
 
     學生：模組必須已發布，否則 404；前面必修步驟沒通過的步驟 locked = true。
-    教師端：不受解鎖限制（locked 一律 false），方便試做。
+    教師端：解鎖規則和學生相同（#118）；另外可以看未發布的模組。
     """
     db = get_supabase()
     module = (
@@ -714,7 +714,7 @@ async def get_module_progress(module_id: str, user: CurrentUser = Depends(get_cu
             detail={"code": "MODULE_NOT_FOUND", "message": "找不到這個模組"},
         )
 
-    return {"data": module_progress(db, user.id, module_id, bypass_locks=user.is_staff)}
+    return {"data": module_progress(db, user.id, module_id)}
 
 
 @router.post("/modules/{module_id}/coherence-check")

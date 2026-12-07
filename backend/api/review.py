@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 
 from core.tool_lock import apply_locked_version
 from core.audit import record
-from core.auth import CurrentUser, require_staff
+from core.auth import STAFF_ROLES, CurrentUser, require_staff
 from core.learner_profile import refresh_learner_profile
 from core.pass_mode import effective_pass_mode, has_rubric, status_after_review
 from core.step_forward import extract_and_save, parse_fields, set_teacher_fields
@@ -42,7 +42,7 @@ UNDEFINED_COLUMN = "42703"
 
 PENDING_SELECT = (
     "id, created_at, status, attempt_number, user_id, user_input_content, tutor_action, "
-    "profiles(full_name, email), "
+    "profiles(full_name, email, role), "
     # module_steps 用 *：跑過 019 才有 pass_mode，沒跑過也不會因為欄位不存在而失敗
     "module_steps(*, ai_tools(title, rubric_criteria)), "
     "ai_evaluations(id, total_score, feedback_text, confidence, needs_teacher_review), "
@@ -85,6 +85,9 @@ async def get_pending_reviews(
       low_confidence    AI 自評信心不足（ai_evaluations.needs_teacher_review）
       step_requires_review  教授把這個步驟設為教師強制審核點
 
+    教師或助教在學生端試做的作答（#118）只列「老師複核後才通過」的關卡：沒有人複核，試做的人會卡在這一關。
+    這些項目 student.is_staff = true；其他試做的作答不列入，和監控總覽、匯出一致。
+
     篩選：tool_id、needs_attention、course_id。
     course_id 透過 course_modules（migrations/005）找出這門課的模組，
     再限定作答者是這門課 active 的成員（同一個模組可能被指派給多門課）。
@@ -117,6 +120,8 @@ async def get_pending_reviews(
     data = []
     lock_cache: dict = {}  # 停在舊版的機器人內容（migration 024），同一次列表只查一次
     for attempt in res.data or []:
+        profile = attempt.get("profiles") or {}
+        is_staff = profile.get("role") in STAFF_ROLES
         evaluations = _as_list(attempt.get("ai_evaluations"))
         reviews = _as_list(attempt.get("teacher_reviews"))
 
@@ -131,7 +136,8 @@ async def get_pending_reviews(
         # 待複核 = 尚無教師判定，且（有 AI 初評、被建議找老師，或關卡要老師複核才通過）
         if reviews or not (evaluations or escalated or awaiting_teacher):
             continue
-        profile = attempt.get("profiles") or {}
+        if is_staff and not awaiting_teacher:
+            continue
         evaluation = evaluations[0] if evaluations else {}
 
         review_reasons = []
@@ -158,6 +164,7 @@ async def get_pending_reviews(
             "student": {
                 "user_id": attempt.get("user_id"),
                 "full_name": profile.get("full_name", ""),
+                "is_staff": is_staff,
             },
             "step_title": step.get("step_title", ""),
             "tool_name": tool.get("title", ""),

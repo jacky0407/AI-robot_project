@@ -28,6 +28,7 @@ type MyCourse = {
 
 type Step = {
   id: string;
+  is_active: boolean;
   step_order: number;
   step_title: string;
   pass_score: number | null;
@@ -52,7 +53,7 @@ const STEP_STATUS: Record<"todo" | "submitted" | "passed" | "revision_required" 
 const panel: React.CSSProperties = { ...CARD, padding: "20px" };
 
 const MODULE_SELECT =
-  "id, title, description, module_steps(id, step_order, step_title, pass_score, ai_tools(title, target_competency))";
+  "id, title, description, module_steps(id, is_active, step_order, step_title, pass_score, ai_tools(title, target_competency))";
 
 export default function CourseOverviewPage() {
   const router = useRouter();
@@ -346,8 +347,9 @@ async function loadOverview(supabase: ReturnType<typeof createClient>, courseId:
     if (c.is_archived) return fail("這門課程已封存，無法再作答。");
     if (c.access_expired) return fail("這門課程的可用日期已過，請向老師索取新的邀請碼。");
 
-    const assigned = await apiFetch<{ data: { module_id: string }[] }>(`/api/courses/${encodeURIComponent(courseId)}/modules`);
-    const ids = assigned.data.map((a) => a.module_id);
+    // 教師的權限讀得到未發布的模組與停用的關卡，這裡濾掉，看到的才和學生一樣（#118）
+    const assigned = await apiFetch<{ data: { module_id: string; is_published: boolean }[] }>(`/api/courses/${encodeURIComponent(courseId)}/modules`);
+    const ids = assigned.data.filter((a) => a.is_published).map((a) => a.module_id);
     if (ids.length === 0) return fail("老師還沒有安排這門課程的練習內容，請之後再回來看看。");
 
     const { data: rows, error } = await supabase.from("learning_modules").select(MODULE_SELECT).in("id", ids);
@@ -359,7 +361,7 @@ async function loadOverview(supabase: ReturnType<typeof createClient>, courseId:
           id: m.id,
           title: m.title,
           description: m.description,
-          steps: [...((m.module_steps as unknown as Step[]) ?? [])].sort((a, b) => a.step_order - b.step_order),
+          steps: ((m.module_steps as unknown as Step[]) ?? []).filter((s) => s.is_active).sort((a, b) => a.step_order - b.step_order),
         } as Module,
       ])
     );

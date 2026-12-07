@@ -222,6 +222,44 @@ class TestPendingQueue:
         })
         assert get("/api/review/pending", db, course_id="course-1").json()["data"] == []
 
+    @pytest.mark.parametrize("role", ["owner", "assistant"])
+    def test_staff_attempts_are_not_listed(self, role):
+        """教師在學生端試做的作答（#118）不進待複核清單，學生的照常列出"""
+        staff = attempt("a-staff", evaluation=EVAL_UNSURE, user_id="teacher-2")
+        staff["profiles"]["role"] = role
+        student = attempt("a-student", evaluation=EVAL_OK)
+        student["profiles"]["role"] = "student"
+        db = FakeSupabase({("step_attempts", "select"): [staff, student]})
+
+        data = get("/api/review/pending", db).json()["data"]
+
+        assert [d["submission_id"] for d in data] == ["a-student"]
+        assert "role" in db.find("step_attempts", "select")[0]["selected"]
+
+    def test_staff_attempt_waiting_for_teacher_pass_is_listed(self):
+        """「老師複核後才通過」的關卡要有人複核，試做的老師才能往下一關；標明是老師試做"""
+        staff = attempt("a-staff", status="submitted", user_id="teacher-2")
+        staff["profiles"]["role"] = "owner"
+        staff["module_steps"]["pass_mode"] = "teacher_review"
+        db = FakeSupabase({("step_attempts", "select"): [staff]})
+
+        data = get("/api/review/pending", db).json()["data"]
+
+        assert [d["submission_id"] for d in data] == ["a-staff"]
+        assert data[0]["student"]["is_staff"] is True
+        assert data[0]["review_reasons"] == ["awaiting_teacher_pass"]
+
+    def test_staff_attempts_are_not_listed_when_filtered_by_course(self):
+        """教師用邀請碼加入課程後也是 active 成員，依課程篩選時一樣要排除"""
+        staff = attempt("a-staff", tutor_action="escalate", user_id="teacher-2")
+        staff["profiles"]["role"] = "owner"
+        db = FakeSupabase({
+            ("step_attempts", "select"): [staff],
+            ("course_modules", "select"): [{"module_id": "module-1"}],
+            ("course_members", "select"): [{"user_id": "teacher-2"}],
+        })
+        assert get("/api/review/pending", db, course_id="course-1").json()["data"] == []
+
     def test_without_course_id_does_not_query_courses(self):
         db = FakeSupabase({("step_attempts", "select"): [attempt("a-1", evaluation=EVAL_OK)]})
         data = get("/api/review/pending", db).json()["data"]

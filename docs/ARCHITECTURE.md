@@ -92,7 +92,7 @@ Summer_project/
       解鎖檢查（core/step_unlock.py）─── 步驟停用 403 STEP_DISABLED / 前面必修沒通過 403 STEP_LOCKED
       練習 Session（core/practice_session.py）─── 第一次出現就建立；別人的 403 SESSION_FORBIDDEN
       自主模式扣 1 次每日額度 ─── 用完 429 QUOTA_EXCEEDED
-      （以上依序；任一不過就不寫入作答、不扣額度。教師端跳過指派、解鎖與額度）
+      （以上依序；任一不過就不寫入作答、不扣額度。教師端跳過指派與額度，解鎖和學生相同）
 [4] 查此步驟的歷次嘗試 → attempt_number、上次分數、整個步驟累計的已用提示數
 [5] 讀機器人記憶（core/ai/memory.py）：本步驟歷程 + 前面步驟成果；失敗當作沒有記憶
 [6] INSERT step_attempts（status = submitted，連結 session_id）

@@ -25,7 +25,7 @@ from api.teacher import can_edit_tool
 from core.access import check_step_access
 from core.ai_usage import course_for_access
 from core.audit import record
-from core.auth import CurrentUser, get_current_user, require_staff
+from core.auth import STAFF_ROLES, CurrentUser, get_current_user, require_staff
 from core.step_unlock import attempt_passed, DEFAULT_PASS_SCORE
 from core.tool_forms import (
     FORM_SELECT,
@@ -128,8 +128,20 @@ def _settings(body: FormBody) -> dict:
     }
 
 
+def _student_responses(db, form_key: str, columns: str = "*") -> tuple[list[dict], dict[str, str]]:
+    """這份表單的學生填答與姓名；教師或助教在學生端試填的不列入（#118），和監控總覽、匯出一致"""
+    rows = db.table("form_responses").select(columns).eq("form_key", form_key).execute().data or []
+    user_ids = sorted({r["user_id"] for r in rows if r.get("user_id")})
+    if not user_ids:
+        return rows, {}
+    people = db.table("profiles").select("id, full_name, role").in_("id", user_ids).execute().data or []
+    staff = {p["id"] for p in people if p.get("role") in STAFF_ROLES}
+    names = {p["id"]: p.get("full_name") or "" for p in people}
+    return [r for r in rows if r.get("user_id") not in staff], names
+
+
 def _response_count(db, form_key: str) -> int:
-    return len(db.table("form_responses").select("id").eq("form_key", form_key).execute().data or [])
+    return len(_student_responses(db, form_key, "id, user_id")[0])
 
 
 # ── 教師端 ──────────────────────────────────────────────────────────────────
@@ -235,12 +247,7 @@ async def list_form_responses(form_id: str, user: CurrentUser = Depends(require_
     versions = {
         v["id"]: v for v in db.table("forms").select(FORM_SELECT).eq("form_key", form["form_key"]).execute().data or []
     }
-    rows = db.table("form_responses").select("*").eq("form_key", form["form_key"]).execute().data or []
-    user_ids = sorted({r.get("user_id") for r in rows if r.get("user_id")})
-    people = {
-        p["id"]: p.get("full_name") or ""
-        for p in (db.table("profiles").select("id, full_name").in_("id", user_ids).execute().data or [] if user_ids else [])
-    }
+    rows, people = _student_responses(db, form["form_key"])
     rows.sort(key=lambda r: r.get("submitted_at") or "")
     return {
         "data": {

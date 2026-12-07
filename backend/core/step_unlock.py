@@ -5,7 +5,7 @@
   - 某一步之前，所有 is_required 的步驟都通過 → 解鎖
   - 選修步驟（is_required = false）沒通過不擋後面
   - 停用的步驟（is_active = false）不算、也不能作答
-  - 教師端（owner / assistant）不受解鎖限制，方便試做
+  - 教師端（owner / assistant）在學生端作答時規則相同，看到的才和學生一樣（#118）
 
 「通過」的判斷，教師判定優先於 AI（AI 評分永遠不覆蓋教師判定）：
   - 某次作答有「已發布、有給分」的教師複核 → 分數 >= 該步驟 pass_score 才算通過
@@ -122,9 +122,6 @@ def check_step_unlocked(db, user: CurrentUser, step: dict) -> None:
         403 STEP_DISABLED：步驟已停用
         403 STEP_LOCKED：前面還有必修步驟沒通過
     """
-    if user.is_staff:
-        return
-
     if step.get("is_active") is False:
         raise _error(status.HTTP_403_FORBIDDEN, "STEP_DISABLED", "這個步驟已停用，請選擇其他步驟")
 

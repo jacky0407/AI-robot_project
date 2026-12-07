@@ -1312,12 +1312,12 @@ class TestModuleProgressEndpoint:
         assert res.status_code == 404
         assert res.json()["detail"]["code"] == "MODULE_NOT_FOUND"
 
-    def test_teacher_sees_no_locks_even_when_unpublished(self):
+    def test_teacher_sees_same_locks_even_when_unpublished(self):
         main.app.dependency_overrides[get_current_user] = lambda: CurrentUser(id="t1", role="owner")
         res = get_progress(progress_db(published=False))
 
         assert res.status_code == 200
-        assert all(p["locked"] is False for p in res.json()["data"])
+        assert [(p["step_id"], p["locked"]) for p in res.json()["data"]] == [("s1", False), ("s2", True)]
 
 
 # ──────────────────────────────────────────

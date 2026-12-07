@@ -151,6 +151,12 @@ class TestModuleRoom:
         data = get_room(make_db(), step_id=S2).json()["data"]
         assert data["current_step_id"] == S1
 
+    def test_teacher_sees_the_same_locks_and_cannot_jump(self):
+        """教師以學生視角進聊天室（#118）：關卡鎖定和學生一樣"""
+        data = get_room(make_db(), step_id=S2, user=PROF).json()["data"]
+        assert [s["locked"] for s in data["stages"]] == [False, True, True]
+        assert data["current_step_id"] == S1
+
     def test_messages_cover_all_stages_in_order(self):
         msgs = [message("m2", S2, "student", "第二階段", "2026-11-26T10:05:00Z"),
                 message("m1", S1, "student", "第一階段", "2026-11-26T10:00:00Z")]

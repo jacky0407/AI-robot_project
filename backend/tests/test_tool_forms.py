@@ -209,7 +209,9 @@ def make_db(**extra):
         step_attempts=extra.pop("step_attempts", []),
         forms=extra.pop("forms", []),
         form_responses=extra.pop("form_responses", []),
-        profiles=[{"id": STUDENT.id, "full_name": "王小美"}],
+        profiles=[{"id": STUDENT.id, "full_name": "王小美", "role": "student"},
+                  {"id": PROF.id, "full_name": "陳教授", "role": "owner"},
+                  {"id": OTHER_TEACHER.id, "full_name": "林助理", "role": "assistant"}],
         audit_logs=[],
         **extra,
     )
@@ -409,6 +411,22 @@ class TestStudentApi:
         assert listed["responses"][0]["student_name"] == "王小美"
         # 改版不會讓已填過這次作答的人再填
         assert self.pending(client, db)["pending"] == []
+
+    def test_staff_answers_are_not_counted_or_listed(self, client):
+        """教師在學生端試填的表單（#118）不算進填答數，也不列在填答清單"""
+        db = make_db()
+        form_id = new_form(client, db, trigger_timing="pre_practice").json()["data"]["id"]
+        for who in (PROF, OTHER_TEACHER, STUDENT):
+            res = call(client, db, who, "POST", f"/api/practice/forms/{form_id}/responses",
+                       json={"step_id": STEP, "responses": {"answers": {"q1": 3}}})
+            assert res.status_code < 300, res.text
+        assert len(db.rows("form_responses")) == 3  # 填答本身照常保存
+
+        listed = call(client, db, CREATOR, "GET", f"/api/teacher/forms/{form_id}/responses").json()["data"]
+        forms = call(client, db, CREATOR, "GET", f"/api/teacher/tools/{TOOL}/forms").json()["data"]
+
+        assert [r["student_name"] for r in listed["responses"]] == ["王小美"]
+        assert forms[0]["response_count"] == 1
 
     def test_form_from_other_tool_is_rejected(self, client):
         db = make_db()

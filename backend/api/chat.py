@@ -206,7 +206,7 @@ async def get_module_chat_room(module_id: str, step_id: str | None = None, user:
     """
     db = get_supabase()
     module = _module_or_404(db, module_id, user)
-    stages = _stages(db, user.id, module_id, bypass_locks=user.is_staff)
+    stages = _stages(db, user.id, module_id, bypass_locks=False)
     current = current_stage(stages, step_id)
     if current is None:
         return {"data": {"module_id": module_id, "module_title": module.get("title"), "stages": [], "current_step_id": None,

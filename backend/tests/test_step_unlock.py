@@ -4,7 +4,7 @@
 重點：
   - 前面的必修步驟通過才解鎖；選修不擋；停用的步驟不算
   - 教師判定優先：已發布且有給分的複核決定通不通過，未發布的不算
-  - 教師端不受限制
+  - 教師端在學生端作答時規則相同（#118）
   - 還沒跑 migration 010（沒有 is_active）時規則照常
 """
 
@@ -71,7 +71,7 @@ class TestModuleProgress:
         db = InMemoryDB(module_steps=[step(1), step(2)], step_attempts=[attempt(1, "passed", user="someone")])
         assert progress(db)["s2"]["locked"] is True
 
-    def test_staff_bypass_reports_no_locks(self):
+    def test_bypass_reports_no_locks(self):
         db = InMemoryDB(module_steps=[step(1), step(2)])
         p = progress(db, bypass_locks=True)
 
@@ -147,7 +147,17 @@ class TestCheckStepUnlocked:
         assert exc.value.detail["code"] == "STEP_DISABLED"
         assert db.calls == []
 
-    def test_staff_is_never_blocked(self):
-        db = InMemoryDB(module_steps=[step(1), step(2, active=False)])
-        assert check_step_unlocked(db, TEACHER, step(2, active=False)) is None
-        assert db.calls == []
+    def test_staff_follows_the_same_locks_as_students(self):
+        """教師以學生視角作答（#118）：前一關沒過就鎖住，自己通過後才解鎖"""
+        db = InMemoryDB(module_steps=[step(1), step(2)])
+        with pytest.raises(HTTPException) as exc:
+            check_step_unlocked(db, TEACHER, step(2))
+        assert exc.value.detail["code"] == "STEP_LOCKED"
+
+        db = InMemoryDB(module_steps=[step(1), step(2)], step_attempts=[attempt(1, "passed", user=TEACHER.id)])
+        assert check_step_unlocked(db, TEACHER, step(2)) is None
+
+    def test_staff_cannot_answer_disabled_step(self):
+        with pytest.raises(HTTPException) as exc:
+            check_step_unlocked(InMemoryDB(module_steps=[]), TEACHER, step(1, active=False))
+        assert exc.value.detail["code"] == "STEP_DISABLED"

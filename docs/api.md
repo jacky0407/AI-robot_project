@@ -1152,7 +1152,7 @@
 | 練習 Session：`session_id` 必須是 UUID；第一次出現就建立並屬於登入者，之後只有本人能用（migration 009；還沒跑時不檢查、作答照常） | 400 `INVALID_SESSION_ID`；別人的 Session 為 403 `SESSION_FORBIDDEN` |
 | 每日額度（逐位核准的自主模式，以及課程的免費邀請碼；送出就扣 1，只拿到提示也算，AI 評分因系統錯誤失敗會退回；台灣時間 0 點歸零） | 429 `QUOTA_EXCEEDED` |
 
-教師端（owner / assistant）不做指派、解鎖與額度檢查。
+教師端（owner / assistant）不做指派與額度檢查；關卡解鎖和學生相同（#118）。
 
 **Response**：`Content-Type: text/event-stream`
 
@@ -1266,7 +1266,7 @@ data: {"message": "你已嘗試 4 次，建議與老師討論後再繼續練習�
 ```
 - 前面的**必修**步驟沒通過，後面的步驟 `locked = true`；選修步驟沒通過不擋。
 - 「通過」：該步驟任一次作答通過即可；有已發布且有給分的教師複核時以教師分數對照 `pass_score`，否則看 AI 評分結果。
-- 教師端不受解鎖限制，`locked` 一律為 `false`。
+- 教師端的解鎖規則和學生相同（#118），依自己的作答計算；另外可以看未發布的模組。
 
 **錯誤**：401 `UNAUTHORIZED`；學生查詢未發布的模組 404 `MODULE_NOT_FOUND`。
 
@@ -1495,12 +1495,12 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 
 | 方法 | 路徑 | 說明 |
 |---|---|---|
-| `GET` | `/api/teacher/tools/:tool_id/forms?include_old=` | 表單清單（預設只列最新版本），每份附 `response_count`；回應另有 `can_edit` |
+| `GET` | `/api/teacher/tools/:tool_id/forms?include_old=` | 表單清單（預設只列最新版本），每份附 `response_count`（只算學生，不含教師試填）；回應另有 `can_edit` |
 | `POST` | `/api/teacher/tools/:tool_id/forms` | 新增。body：`{title, description?, trigger_timing?, trigger_every_n?, is_required?, gate?, questions: [...]}` |
 | `PUT` | `/api/teacher/forms/:form_id` | 修改（同上 body）→ 產生新版本；改舊版本回 `409 FORM_NOT_CURRENT` |
 | `DELETE` | `/api/teacher/forms/:form_id` | 停用（所有版本），不刪資料 |
 | `POST` | `/api/teacher/forms/:form_id/release` | 教師發布；body `{"released": false}` 收回。不是 `teacher_release` 的表單回 `400 NOT_RELEASE_FORM` |
-| `GET` | `/api/teacher/forms/:form_id/responses` | 所有版本的填答（附 `student_name`）與每一版的題目 |
+| `GET` | `/api/teacher/forms/:form_id/responses` | 所有版本的學生填答（附 `student_name`，不含教師試填）與每一版的題目 |
 
 題目不合規則回 `400 FORM_INVALID`。
 
@@ -1530,7 +1530,7 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 ### `GET /api/review/pending`
 **權限**：HOST, ASSISTANT
 
-取得待複核清單（AI 已評分、尚未教師判定的作答）。
+取得待複核清單（AI 已評分、尚未教師判定的作答）。教師或助教在學生端試做的作答（#118）只列「老師複核後才通過」的關卡，並標 `student.is_staff = true`；其他不列入。
 
 **Query Parameters：**
 - `course_id`（選填）：只看這門課，模組要指派給這門課（`course_modules`）、作答者要是這門課 active 的成員
