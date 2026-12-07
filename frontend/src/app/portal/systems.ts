@@ -1,7 +1,8 @@
 // /portal 列出的系統（兩系統共用登入整合方案 #1）。之後有新的系統（別組的專案）要加進來，只要在 SYSTEMS 加一筆。
 //
 // staffOnly：只有教師（owner／assistant）看得到
-// studentOnly：只有學生看得到（目前沒有系統用到；IEP 撰寫培訓原本只給學生，現在教師也可以進學生端）
+// studentOnly：只有學生看得到（目前沒有系統用到）
+// 教師＝學生＋管理後台：學生看得到的系統教師都看得到，另外多一個「管理後台」
 // enabled 回傳 false 時卡片會顯示「尚未開放」且不能點，用來處理還沒部署或沒設定網址的系統
 
 export type PortalUser = { isStaff: boolean };

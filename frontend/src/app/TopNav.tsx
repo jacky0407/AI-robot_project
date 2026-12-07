@@ -73,7 +73,6 @@ export default function TopHeader({
   badge,
   narrowAt = 760,
   onSignOut,
-  extraLinks = [],
 }: {
   tabs: TopTab[];
   active?: string;
@@ -82,7 +81,6 @@ export default function TopHeader({
   badge?: string; // 系統名稱旁的小字，例如「教師後台」
   narrowAt?: number; // 畫面比這個窄時，頁籤排到第二列
   onSignOut?: () => void; // 登出時要清掉的暫存（例如教師端記住的身分）
-  extraLinks?: { href: string; label: string; title?: string }[]; // 右側額外的按鈕（例如教師切換學生端／教師後台）
 }) {
   const router = useRouter();
   const [supabase] = useState(() => createClient());
@@ -109,11 +107,6 @@ export default function TopHeader({
       </div>
       <div className="top-actions" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
         <ThemeToggle />
-        {extraLinks.map((l) => (
-          <Link key={l.href} href={l.href} title={l.title} className="top-extra" style={sideBtn}>
-            {l.label}
-          </Link>
-        ))}
         {/* 回到 /portal 選擇其他系統（例如 XR 訪談訓練） */}
         <Link href="/portal" title="回到系統選擇頁" style={sideBtn}>
           選擇系統
@@ -150,8 +143,6 @@ export default function TopHeader({
         }
         @media (max-width: 480px) {
           .top-badge { display: none; }
-          .top-actions { gap: 6px !important; }
-          .top-actions > a, .top-actions > button { padding: 0 9px !important; }
           .top-tab { padding: 0 12px !important; font-size: 15px !important; }
         }
         @media (max-width: 400px) {

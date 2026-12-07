@@ -8,7 +8,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiFetch } from "@/utils/api";
 import StudentHeader from "../StudentHeader";
-import { isStaffRole, useRole } from "../../useRole";
 import { A, BODY_FONT, BTN_PRIMARY, BTN_SECONDARY, CARD, TITLE_FONT } from "../../theme";
 
 type Module = { id: string; title: string; description: string | null; domain: string | null; step_count: number };
@@ -114,9 +113,7 @@ export default function StudentExplorePage() {
     }
   };
 
-  // 教師使用學生端：不用申請，所有已發布的模組都能直接練習
-  const staff = isStaffRole(useRole());
-  const hasApproved = staff || requests.some((r) => r.status === "approved");
+  const hasApproved = requests.some((r) => r.status === "approved");
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>

@@ -1,15 +1,12 @@
 "use client";
 
 // 學生：我的課程 + 輸入邀請碼加入課程
-// 教師使用學生端時：列出所有課程（staffCourses.ts），不顯示「加入課程」
 // 後端：GET /api/courses/mine、POST /api/courses/join（backend/api/courses.py）
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApiError, apiFetch } from "@/utils/api";
 import StudentHeader from "../StudentHeader";
-import { isStaffRole, useRole } from "../../useRole";
-import { fetchCoursesForStaff } from "../staffCourses";
 import { A, BODY_FONT, BTN_PRIMARY, BTN_SECONDARY, CARD, TITLE_FONT } from "../../theme";
 
 type MemberStatus = "pending" | "active" | "rejected" | "removed";
@@ -100,19 +97,10 @@ export default function StudentCoursesPage() {
   }, [showJoin]);
 
   // 用 .then 寫：setState 都在非同步回呼裡，避免在 effect 裡同步 setState
-  // 教師使用學生端：列出所有課程（教師不是成員，/mine 是空的）
-  const role = useRole();
-  const staff = isStaffRole(role);
   const loadCourses = useCallback(
     () =>
-      (role === null
-        ? Promise.resolve(null)
-        : staff
-          ? fetchCoursesForStaff().then((data) => ({ data: data as MyCourse[] }))
-          : apiFetch<{ data: MyCourse[] }>("/api/courses/mine")
-      ).then(
+      apiFetch<{ data: MyCourse[] }>("/api/courses/mine").then(
         (res) => {
-          if (!res) return; // 還不知道角色，等一下再讀
           setCourses(res.data);
           setLoadError("");
         },
@@ -125,7 +113,7 @@ export default function StudentCoursesPage() {
           );
         }
       ),
-    [role, staff]
+    []
   );
 
   useEffect(() => {
@@ -166,9 +154,7 @@ export default function StudentCoursesPage() {
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "12px", marginBottom: "20px" }}>
           <div>
             <h1 style={{ fontFamily: TITLE_FONT, fontSize: "26px", fontWeight: 700, margin: "0 0 6px 0" }}>我的課程</h1>
-            <p style={{ fontSize: "14px", color: A.muted, margin: 0, lineHeight: 1.7 }}>{staff
-                ? "以教師身分使用學生端：列出所有課程，可以直接進去練習作答、看學生看到的畫面（不受關卡解鎖與次數限制）。"
-                : "點選課程查看簡介與關卡。正式課程不限練習次數，成績由老師最終判定。"}</p>
+            <p style={{ fontSize: "14px", color: A.muted, margin: 0, lineHeight: 1.7 }}>點選課程查看簡介與關卡。正式課程不限練習次數，成績由老師最終判定。</p>
           </div>
           <button onClick={loadCourses} style={{ ...BTN_SECONDARY, padding: "7px 14px", fontSize: "13px", fontWeight: 500 }}>
             重新整理
@@ -221,7 +207,7 @@ export default function StudentCoursesPage() {
                 >
                   <div style={{ minWidth: 0 }}>
                     <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "10px" }}>
-                      {!staff && <span style={badge(label.color, label.bg)}>{label.text}</span>}
+                      <span style={badge(label.color, label.bg)}>{label.text}</span>
                       {c.is_archived && <span style={badge(A.muted, A.page)}>已封存</span>}
                       {c.access_until && (
                         <span style={c.access_expired ? badge(A.bad, A.badSoft) : badge(A.muted, A.page)}>
@@ -240,8 +226,6 @@ export default function StudentCoursesPage() {
               );
             })}
 
-            {/* 教師不用邀請碼加入，看得到所有課程 */}
-            {!staff && (
             <button
               type="button"
               onClick={openJoin}
@@ -252,7 +236,6 @@ export default function StudentCoursesPage() {
               <span style={{ fontSize: "15px", fontWeight: 700 }}>加入課程</span>
               <span style={{ fontSize: "13px", color: A.muted }}>輸入老師提供的邀請碼</span>
             </button>
-            )}
           </div>
         )}
       </main>

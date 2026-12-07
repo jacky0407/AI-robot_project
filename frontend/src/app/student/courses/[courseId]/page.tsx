@@ -11,7 +11,6 @@ import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { ApiError, apiFetch } from "@/utils/api";
 import StudentHeader from "../../StudentHeader";
-import { fetchCoursesForStaff } from "../../staffCourses";
 import Sprout, { sproutCaption, sproutStage } from "../../Sprout";
 import { A, BODY_FONT, BTN_PRIMARY, CARD, TITLE_FONT } from "../../../theme";
 
@@ -339,9 +338,7 @@ async function loadOverview(supabase: ReturnType<typeof createClient>, courseId:
 
   try {
     const mine = await apiFetch<{ data: MyCourse[] }>("/api/courses/mine");
-    let c = mine.data.find((x) => x.course_id === courseId) ?? null;
-    // 不是這門課的成員：可能是教師在用學生端，改從教師端的課程清單找（學生呼叫會被拒絕，就照原本顯示「不在這門課程裡」）
-    if (!c) c = await fetchCoursesForStaff().then((all) => (all.find((x) => x.course_id === courseId) as MyCourse | undefined) ?? null, () => null);
+    const c = mine.data.find((x) => x.course_id === courseId) ?? null;
     result.course = c;
     if (!c || c.status === "removed") return fail("你不在這門課程裡，請回到「我的課程」重新選擇。");
     if (c.status === "pending") return fail("老師還沒核准你的加入申請，核准後就能開始練習。");
