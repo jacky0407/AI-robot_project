@@ -8,6 +8,7 @@ import VersionCompare, { type HistoryAttempt } from "./VersionCompare";
 import BotMemoryPanel from "./BotMemoryPanel";
 import ChatRoom, { loadChatRoom, type ChatRoomInfo } from "./ChatRoom";
 import ModuleChatRoom from "./ModuleChatRoom";
+import { fetchCoursesForStaff } from "../staffCourses";
 import Composer, { ToolChip } from "./Composer";
 import { BotTurn, EMPTY_RUN, HintCard, RunResultCard, StudentTurn, applyRunEvent, type Hint, type RunState } from "./RunResult";
 import { A, BODY_FONT, BTN_PRIMARY, TITLE_FONT } from "../../theme";
@@ -220,7 +221,11 @@ function StudentWorkspace() {
             apiFetch<{ data: { module_id: string }[] }>(`/api/courses/${encodeURIComponent(courseId)}/modules`),
             apiFetch<{ data: { course_id: string; course_name: string | null }[] }>("/api/courses/mine"),
           ]);
-          setCourseName(mine.data.find((c) => c.course_id === courseId)?.course_name ?? "");
+          const mineName = mine.data.find((c) => c.course_id === courseId)?.course_name;
+          // 教師使用學生端：不是成員，從教師端的課程清單拿課程名稱
+          setCourseName(
+            mineName ?? (await fetchCoursesForStaff().then((all) => all.find((c) => c.course_id === courseId)?.course_name ?? "", () => ""))
+          );
 
           const ids = assigned.data.map((a) => a.module_id);
           if (ids.length === 0) {

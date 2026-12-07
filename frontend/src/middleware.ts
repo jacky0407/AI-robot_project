@@ -99,10 +99,8 @@ export async function middleware(request: NextRequest) {
         }
       }
 
-      // 5. 教師不進學生練習頁填寫模組（開會紀錄 #49 第 2 項）：/student 一律導回後台的課程管理
-      if (pathname.startsWith('/student') && isStaff) {
-        return NextResponse.redirect(new URL('/admin/courses', request.url))
-      }
+      // 5. 教師也可以使用學生端的頁面（練習作答、看學生看到的畫面）：/student 不再擋教師
+      //    （原本依開會紀錄 #49 第 2 項導回後台，現在改回開放；後端對教師本來就是 staff 模式，不受關卡鎖與次數限制）
     }
   }
 
