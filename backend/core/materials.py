@@ -92,10 +92,13 @@ def check_material_text(text: str) -> None:
 async def add_material(
     db, *, title: str, text: str, created_by: str, source_type: str = "text",
     course_id: str | None = None, tool_id: str | None = None,
+    visible_to_students: bool | None = None,
 ) -> dict:
     """
     檢查 → 切段 → 向量 → 寫入。向量算失敗就整份不存（不留下半份教材）。
     course_id = 課程教材（學習助教查）；tool_id = 機器人的參考檔（只有這支機器人查），兩者給一個。
+    visible_to_students：課程教材給不給學生在課程頁看（migration 033）；有給時連全文一起存，學生看全文用。
+      None＝不寫這兩欄（機器人的參考檔，或還沒跑 033 的舊流程）。
     """
     if bool(course_id) == bool(tool_id):
         raise ValueError("course_id 與 tool_id 要剛好給一個")
@@ -106,9 +109,14 @@ async def add_material(
         raise MaterialError("MATERIAL_TOO_LONG", "教材切出來的段落太多，請分成幾份上傳")
     vectors = await embed_texts(chunks)
 
+    student_fields = (
+        {"visible_to_students": bool(visible_to_students), "content": text.strip()}
+        if course_id and visible_to_students is not None else {}
+    )
     material = db.table("course_materials").insert({
         **owner, "title": title, "source_type": source_type,
         "char_count": len(text), "chunk_count": len(chunks), "created_by": created_by,
+        **student_fields,
     }).execute().data[0]
     try:
         db.table("material_chunks").insert([
@@ -120,6 +128,34 @@ async def add_material(
         db.table("course_materials").delete().eq("id", material["id"]).execute()
         raise
     return material
+
+
+def material_full_text(db, material: dict) -> str:
+    """
+    給學生看的教材全文：有存 content（migration 033 之後上傳的）就用；
+    之前的教材沒有全文，由切段依序拼回（太長的段落切段時有重疊，拼回時把重疊的部分去掉）。
+    """
+    if material.get("content"):
+        return material["content"]
+    rows = (
+        db.table("material_chunks").select("chunk_index, content")
+        .eq("material_id", material["id"]).order("chunk_index").execute().data or []
+    )
+    text = ""
+    for row in sorted(rows, key=lambda r: r.get("chunk_index") or 0):
+        piece = row.get("content") or ""
+        if not text:
+            text = piece
+            continue
+        # 找出上一段結尾與這一段開頭重疊的最長部分（最多 CHUNK_OVERLAP 字），去掉再接；
+        # 太短的重疊（少於 20 字）多半是巧合（例如都是「。」），當成兩段
+        overlap = 0
+        for n in range(min(CHUNK_OVERLAP, len(piece), len(text)), 19, -1):
+            if text.endswith(piece[:n]):
+                overlap = n
+                break
+        text = text + piece[overlap:] if overlap else f"{text}\n\n{piece}"
+    return text
 
 
 def courses_for_module(db, user_id: str, module_id: str, *, is_staff: bool = False) -> list[str]:

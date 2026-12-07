@@ -7,6 +7,7 @@
 //           GET /api/practice/modules/{id}/progress、learning_modules / step_attempts（Supabase）
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { ApiError, apiFetch } from "@/utils/api";
@@ -67,6 +68,19 @@ export default function CourseOverviewPage() {
   const [progress, setProgress] = useState<Record<string, Record<string, StepProgress> | null>>({});
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+  // 老師開放給學生看的教材份數（讀不到就只顯示「老師提供的課程教材」）
+  const [materialCount, setMaterialCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ data: unknown[] }>(`/api/courses/${encodeURIComponent(courseId)}/student-materials`).then(
+      (res) => active && setMaterialCount(res.data.length),
+      () => active && setMaterialCount(null)
+    );
+    return () => {
+      active = false;
+    };
+  }, [courseId]);
 
   useEffect(() => {
     let active = true;
@@ -264,6 +278,27 @@ export default function CourseOverviewPage() {
         <main className="ov-main">
           <div className="ov-left">
             {intro}
+            {/* 課程的其他選項（簡介下面）：教材 */}
+            {course && !errorMsg && (
+              <nav aria-label="課程選項" style={{ ...panel, marginTop: "16px", padding: "6px" }}>
+                <Link href={`/student/courses/${encodeURIComponent(courseId)}/materials`} className="ov-option">
+                  <span aria-hidden className="ov-option-icon">
+                    {/* 書本圖示（線條） */}
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" />
+                      <path d="M4 19V5M8 7h7" />
+                    </svg>
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "block", fontSize: "15px", fontWeight: 700, color: A.ink }}>教材</span>
+                    <span style={{ display: "block", fontSize: "13px", color: A.muted, marginTop: "2px" }}>
+                      {materialCount === null ? "老師提供的課程教材" : materialCount === 0 ? "老師還沒有提供教材" : `老師提供的教材 ${materialCount} 份`}
+                    </span>
+                  </span>
+                  <span aria-hidden style={{ color: A.primary, fontWeight: 700 }}>→</span>
+                </Link>
+              </nav>
+            )}
             {errorMsg && (
               <section style={{ ...panel, marginTop: course ? "16px" : 0, borderLeft: `3px solid ${A.warn}`, backgroundColor: A.warnSoft }}>
                 <p style={{ margin: 0, fontSize: "14px", color: A.ink, lineHeight: 1.7 }}>{errorMsg}</p>
@@ -290,6 +325,9 @@ export default function CourseOverviewPage() {
         .ov-main { flex: 1; min-height: 0; width: 100%; max-width: 1180px; margin: 0 auto; box-sizing: border-box; padding: 0 40px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
         .ov-left { overflow-y: auto; padding: 32px 0; }
         .ov-right { overflow-y: auto; padding: 32px 4px; display: flex; flex-direction: column; gap: 16px; }
+        .ov-option { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 6px; text-decoration: none; transition: background-color 0.15s; }
+        .ov-option:hover { background-color: ${A.hover}; }
+        .ov-option-icon { flex-shrink: 0; width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: ${A.primary}; background-color: ${A.primarySoft}; }
         .step-row { background-color: transparent; border-radius: 6px; transition: background-color 0.15s; }
         .step-row:not(:disabled):hover { background-color: ${A.hover}; }
         /* 窄畫面：上下排，整頁捲動；手機拿掉「作答 →」讓標題有空間 */

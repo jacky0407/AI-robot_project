@@ -5,7 +5,15 @@
   POST   /api/courses/{course_id}/materials                         新增（貼上文字）
   POST   /api/courses/{course_id}/materials/upload                  上傳檔案（pdf、docx、pptx、txt、md，#66）
   GET    /api/courses/{course_id}/materials/{material_id}/chunks    看切段結果
+  PATCH  /api/courses/{course_id}/materials/{material_id}           改「學生可不可以看」（migration 033）
   DELETE /api/courses/{course_id}/materials/{material_id}           刪除（切段一起刪）
+
+  新增與上傳都要帶 visible_to_students（老師上傳時要確認學生可不可以看，沒選就不收）。
+
+學生在課程頁看老師核准的教材（migration 033）— 課程 active 成員或教師
+
+  GET    /api/courses/{course_id}/student-materials                 學生看得到的教材清單
+  GET    /api/courses/{course_id}/student-materials/{material_id}   教材全文
 
 機器人的參考檔（#112，migration 031）— 看：教師端；新增、刪除：機器人建立者或教授（同 api/teacher.can_edit_tool）
 
@@ -30,10 +38,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from core.ai.llm_keys import use_api_key
 from core.ai_usage import UsageContext, track_usage
-from core.auth import CurrentUser, require_staff
+from core.auth import CurrentUser, get_current_user, require_staff
 from core.chat_room import migration_missing
 from core.file_text import MAX_FILE_BYTES, FileTextError, extract_text
-from core.materials import MAX_MATERIAL_CHARS, MaterialError, add_material
+from core.materials import MAX_MATERIAL_CHARS, MaterialError, add_material, material_full_text
 from database.client import get_supabase
 
 logger = logging.getLogger(__name__)
@@ -41,7 +49,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/courses", tags=["materials"])
 tool_router = APIRouter(prefix="/api/teacher/tools", tags=["materials"])
 
-MATERIAL_FIELDS = "id, course_id, title, source_type, char_count, chunk_count, created_at"
+MATERIAL_FIELDS = "id, course_id, title, source_type, char_count, chunk_count, created_at, visible_to_students"
+STUDENT_MATERIAL_FIELDS = "id, title, source_type, char_count, created_at"
 TOOL_MATERIAL_FIELDS = "id, tool_id, title, source_type, char_count, chunk_count, created_at"
 
 
@@ -49,6 +58,15 @@ class CreateMaterialRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     title: str = Field(min_length=1, max_length=100)
     content: str = Field(min_length=1, max_length=MAX_MATERIAL_CHARS)
+
+
+class CreateCourseMaterialRequest(CreateMaterialRequest):
+    # 必填：老師要明確選學生可不可以看（migration 033）
+    visible_to_students: bool
+
+
+class UpdateMaterialRequest(BaseModel):
+    visible_to_students: bool
 
 
 def _error(status_code: int, code: str, message: str, **extra) -> HTTPException:
@@ -67,13 +85,19 @@ def _course_or_404(db, course_id: str) -> dict:
     return res.data[0]
 
 
-def _run(fn):
+def _run(fn, migration: str = "021_course_materials.sql"):
     try:
         return fn()
     except Exception as e:  # noqa: BLE001
-        if migration_missing(e):
-            raise _migration_required()
+        if migration_missing(e) or _column_missing(e):
+            raise _migration_required(migration if _column_missing(e) else "021_course_materials.sql")
         raise
+
+
+def _column_missing(e: Exception) -> bool:
+    """還沒跑 033：visible_to_students／content 欄位不存在（PostgREST PGRST204、Postgres 42703）"""
+    text = str(e)
+    return getattr(e, "code", None) in ("PGRST204", "42703") or "visible_to_students" in text
 
 
 @router.get("/{course_id}/materials")
@@ -82,16 +106,16 @@ async def list_materials(course_id: UUID, user: CurrentUser = Depends(require_st
     course_id = str(course_id)
     _course_or_404(db, course_id)
     res = _run(lambda: db.table("course_materials").select(MATERIAL_FIELDS).eq("course_id", course_id)
-               .order("created_at", desc=True).execute())
+               .order("created_at", desc=True).execute(), "033_student_visible_materials.sql")
     return {"data": res.data or []}
 
 
 @router.post("/{course_id}/materials", status_code=status.HTTP_201_CREATED)
-async def create_material(course_id: UUID, body: CreateMaterialRequest, user: CurrentUser = Depends(require_staff)):
+async def create_material(course_id: UUID, body: CreateCourseMaterialRequest, user: CurrentUser = Depends(require_staff)):
     db = get_supabase()
     course_id = str(course_id)
     _course_or_404(db, course_id)
-    return await _save(db, course_id, body.title, body.content, user, "text")
+    return await _save(db, course_id, body.title, body.content, user, "text", visible_to_students=body.visible_to_students)
 
 
 @router.post("/{course_id}/materials/upload", status_code=status.HTTP_201_CREATED)
@@ -99,18 +123,20 @@ async def upload_material(
     course_id: UUID,
     file: UploadFile = File(...),
     title: str = Form(default="", max_length=100),
+    visible_to_students: bool = Form(...),
     user: CurrentUser = Depends(require_staff),
 ):
     """
     上傳 pdf、docx、pptx、txt、md：取出文字 → 個資檢查 → 切段 → 向量。
-    只依檔案內容判斷格式；原始檔不保存（教材庫只需要文字）。
+    只依檔案內容判斷格式；原始檔不保存（教材庫只需要文字，學生看的也是取出的文字）。
+    visible_to_students 必填：老師要確認學生可不可以在課程頁看這份教材。
     """
     db = get_supabase()
     course_id = str(course_id)
     _course_or_404(db, course_id)
 
     name, text, source_type = await _read_upload(file, title)
-    return await _save(db, course_id, name, text, user, source_type)
+    return await _save(db, course_id, name, text, user, source_type, visible_to_students=visible_to_students)
 
 
 async def _read_upload(file: UploadFile, title: str) -> tuple[str, str, str]:
@@ -126,17 +152,19 @@ async def _read_upload(file: UploadFile, title: str) -> tuple[str, str, str]:
 
 
 async def _save(db, course_id: str | None, title: str, text: str, user: CurrentUser, source_type: str,
-                *, tool_id: str | None = None) -> dict:
+                *, tool_id: str | None = None, visible_to_students: bool | None = None) -> dict:
     try:
         usage = UsageContext(db=db, user_id=user.id, course_id=course_id, access_mode="teacher")
         with use_api_key(None), track_usage(usage):  # 教材向量一律用平台金鑰，費用算在這門課（參考檔不算課程）
             material = await add_material(
                 db, course_id=course_id, tool_id=tool_id, title=title, text=text, created_by=user.id,
-                source_type=source_type,
+                source_type=source_type, visible_to_students=visible_to_students,
             )
     except MaterialError as e:
         raise _error(status.HTTP_400_BAD_REQUEST, e.code, e.message, **e.detail)
     except Exception as e:  # noqa: BLE001
+        if course_id and _column_missing(e):
+            raise _migration_required("033_student_visible_materials.sql")
         if migration_missing(e) or (tool_id and "tool_id" in str(e)) or getattr(e, "code", None) == "23502":
             raise _migration_required("031_tool_files_chat_attachments.sql" if tool_id else "021_course_materials.sql")
         logger.error(f"新增教材失敗：{e}")
@@ -153,6 +181,26 @@ async def list_chunks(course_id: UUID, material_id: UUID, user: CurrentUser = De
     return {"data": res.data or []}
 
 
+@router.patch("/{course_id}/materials/{material_id}")
+async def update_material(course_id: UUID, material_id: UUID, body: UpdateMaterialRequest,
+                          user: CurrentUser = Depends(require_staff)):
+    """改「學生可不可以看」；之前沒有全文的舊教材，打開給學生時順便把切段拼回存成全文"""
+    db = get_supabase()
+    course_id, material_id = str(course_id), str(material_id)
+    found = _run(lambda: db.table("course_materials").select("id, content").eq("course_id", course_id)
+                 .eq("id", material_id).limit(1).execute(), "033_student_visible_materials.sql")
+    if not found.data:
+        raise _error(status.HTTP_404_NOT_FOUND, "MATERIAL_NOT_FOUND", "找不到這份教材")
+    changes: dict = {"visible_to_students": body.visible_to_students}
+    if body.visible_to_students and not found.data[0].get("content"):
+        changes["content"] = material_full_text(db, found.data[0])
+    res = _run(lambda: db.table("course_materials").update(changes).eq("course_id", course_id)
+               .eq("id", material_id).execute(), "033_student_visible_materials.sql")
+    row = (res.data or [{}])[0]
+    return {"data": {"id": material_id, "visible_to_students": row.get("visible_to_students", body.visible_to_students)},
+            "message": "學生可以在課程頁看到這份教材" if body.visible_to_students else "學生看不到這份教材了（學習助教仍會參考）"}
+
+
 @router.delete("/{course_id}/materials/{material_id}")
 async def delete_material(course_id: UUID, material_id: UUID, user: CurrentUser = Depends(require_staff)):
     db = get_supabase()
@@ -162,6 +210,51 @@ async def delete_material(course_id: UUID, material_id: UUID, user: CurrentUser 
         raise _error(status.HTTP_404_NOT_FOUND, "MATERIAL_NOT_FOUND", "找不到這份教材")
     return {"success": True, "message": "已刪除教材"}
 
+
+
+# ──────────────────────────────────────────
+# 學生在課程頁看老師核准的教材（migration 033）
+# ──────────────────────────────────────────
+
+def _require_course_reader(db, user: CurrentUser, course_id: str) -> None:
+    """教師都可以看；學生要是這門課 active 的成員（同 api/course_modules 的課程模組）"""
+    if user.is_staff:
+        _course_or_404(db, course_id)
+        return
+    member = (db.table("course_members").select("status").eq("course_id", course_id)
+              .eq("user_id", user.id).limit(1).execute())
+    if not member.data or member.data[0].get("status") != "active":
+        raise _error(status.HTTP_403_FORBIDDEN, "NOT_COURSE_MEMBER", "您尚未加入這門課程")
+
+
+@router.get("/{course_id}/student-materials")
+async def list_student_materials(course_id: UUID, user: CurrentUser = Depends(get_current_user)):
+    """老師開放給學生看的教材（新的在前）；不含全文"""
+    db = get_supabase()
+    course_id = str(course_id)
+    _require_course_reader(db, user, course_id)
+    res = _run(lambda: db.table("course_materials").select(STUDENT_MATERIAL_FIELDS).eq("course_id", course_id)
+               .eq("visible_to_students", True).order("created_at", desc=True).execute(),
+               "033_student_visible_materials.sql")
+    keys = STUDENT_MATERIAL_FIELDS.split(", ")
+    return {"data": [{k: row.get(k) for k in keys} for row in res.data or []]}
+
+
+@router.get("/{course_id}/student-materials/{material_id}")
+async def get_student_material(course_id: UUID, material_id: UUID, user: CurrentUser = Depends(get_current_user)):
+    """一份教材的全文；沒有開放給學生的教材一律當作找不到"""
+    db = get_supabase()
+    course_id, material_id = str(course_id), str(material_id)
+    _require_course_reader(db, user, course_id)
+    res = _run(lambda: db.table("course_materials").select(f"{STUDENT_MATERIAL_FIELDS}, content")
+               .eq("course_id", course_id).eq("id", material_id).eq("visible_to_students", True)
+               .limit(1).execute(), "033_student_visible_materials.sql")
+    if not res.data:
+        raise _error(status.HTTP_404_NOT_FOUND, "MATERIAL_NOT_FOUND", "找不到這份教材，可能已被老師收回")
+    row = res.data[0]
+    material = {k: row.get(k) for k in STUDENT_MATERIAL_FIELDS.split(", ")}
+    material["content"] = material_full_text(db, row)
+    return {"data": material}
 
 
 # ──────────────────────────────────────────
