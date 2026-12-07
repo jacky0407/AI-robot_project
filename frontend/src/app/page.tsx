@@ -8,7 +8,6 @@ import { DEFAULT_AFTER_LOGIN, safeNext, withNext } from "@/utils/redirect";
 import { APP_ICON, HERO } from "./brand";
 import { A, BODY_FONT, BTN_PRIMARY, BTN_SECONDARY, CARD, TITLE_FONT } from "./theme";
 import ThemeToggle from "./ThemeToggle";
-import { LoginStylePicker, useLoginStyle } from "./LoginStyles";
 
 const CALLBACK_ERRORS: Record<string, string> = {
   link_expired: "驗證連結已失效或已被使用。若你已點過驗證信，請直接登入；否則請重新註冊以取得新的驗證信。",
@@ -39,8 +38,6 @@ export default function Home() {
 }
 
 function HomeContent() {
-  // 介面風格預覽：切換選單只在登入頁，選了全站套用
-  const [loginStyle, setLoginStyle] = useLoginStyle();
   const router = useRouter();
   const searchParams = useSearchParams();
   // 被導來登入前原本要去的頁面（例如 XR 系統的 /xr/）；登入後回到那裡，否則到系統選擇頁
@@ -201,14 +198,12 @@ function HomeContent() {
   };
 
   return (
-    // 風格預覽（LoginStyles.tsx）：選擇掛在 <html data-style>，全站套用；切換選單只放在登入頁
     <div
       className="login-root"
       style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT, padding: "64px 24px 24px", boxSizing: "border-box" }}
     >
-      {/* 右上角：風格切換（只有登入頁有，選了全站套用）＋深淺色 */}
+      {/* 右上角：深淺色切換 */}
       <div style={{ position: "fixed", top: "16px", right: "16px", zIndex: 10, display: "flex", alignItems: "center", gap: "8px" }}>
-        <LoginStylePicker value={loginStyle} onChange={setLoginStyle} />
         <ThemeToggle />
       </div>
       {/* 品牌區（依團隊提供的圖）：圖示＋英文名稱、中文名稱、副標、分隔線、英文標語、中文標語；字級隨螢幕寬度縮放 */}
