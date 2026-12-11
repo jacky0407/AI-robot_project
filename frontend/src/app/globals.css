@@ -3,27 +3,81 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * 方案 A「溫暖專業」色碼（docs/UI_STYLE.md §2；#64）
+ * 頁面用 theme.ts 的 A.xxx 取色，那邊只是 var(--a-xxx)。
+ * <html data-theme="light|dark"> 由 layout.tsx 開頭的小程式在畫面出來前就設好，
+ * 所以不會先閃一下淺色。所有文字／底色組合的對比度都 ≥ 4.5:1（品牌綠只給圖示與進度條）。
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --a-page: #f4efe4;
+  --a-card: #fbf8f1;
+  --a-input: #fffdf8;
+  --a-line: #e4dccb;
+  --a-ink: #26221c;
+  --a-ink2: #3d372e;
+  --a-muted: #6b6255;
+  --a-faint: #cfc6b4;
+  --a-primary: #1f6b47;
+  --a-primary-hover: #185a3b;
+  --a-on-primary: #ffffff;
+  --a-brand: #2a9763;
+  --a-primary-soft: #e6efe4;
+  --a-highlight: #f4d35e;
+  --a-warn: #8a5a00;
+  --a-warn-soft: #f7ecd2;
+  --a-bad: #a3361f;
+  --a-bad-soft: #f6e3dc;
+  --a-good-line: #b9cfb6;
+  --a-warn-line: #e3cf9f;
+  --a-bad-line: #e6b9ab;
+  --a-overlay: rgba(38, 34, 28, 0.45);
+  --a-hover: rgba(38, 34, 28, 0.08); /* 滑過時整塊變暗 */
+}
+
+/* 深色：暖色低彩度，像夜裡的牛皮紙；主色改成淺綠、主色上的字改深色 */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --a-page: #1b1813;
+  --a-card: #24201a;
+  --a-input: #2a251e;
+  --a-line: #3b352b;
+  --a-ink: #ede6d8;
+  --a-ink2: #d6cebe;
+  --a-muted: #b0a58f;
+  --a-faint: #5a5245;
+  --a-primary: #7cc49a;
+  --a-primary-hover: #97d3b0;
+  --a-on-primary: #10241a;
+  --a-brand: #5bb685;
+  --a-primary-soft: #22342a;
+  --a-highlight: #6e5c14;
+  --a-warn: #e6b85c;
+  --a-warn-soft: #382d17;
+  --a-bad: #ef8f77;
+  --a-bad-soft: #3e241d;
+  --a-good-line: #3d5a48;
+  --a-warn-line: #64512a;
+  --a-bad-line: #6b3a2e;
+  --a-overlay: rgba(0, 0, 0, 0.6);
+  --a-hover: rgba(255, 255, 255, 0.08); /* 深色時滑過變亮 */
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-background: var(--a-page);
+  --color-foreground: var(--a-ink);
+  --font-sans: var(--font-sans-tc);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--a-page);
+  color: var(--a-ink);
+  font-family: var(--font-sans-tc), "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+}
+
+/* 鍵盤操作時看得到焦點框 */
+:focus-visible {
+  outline: 2px solid var(--a-primary);
+  outline-offset: 2px;
 }

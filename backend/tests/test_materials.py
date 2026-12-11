@@ -162,7 +162,7 @@ class TestMaterialsApi:
 
     def test_create_list_and_delete(self):
         db = self.db()
-        res = self.call("POST", "/materials", db, json={"title": "IEP 指引", "content": LESSON})
+        res = self.call("POST", "/materials", db, json={"title": "IEP 指引", "content": LESSON, "visible_to_students": False})
         assert res.status_code == 201
         material_id = res.json()["data"]["id"]
 
@@ -172,7 +172,7 @@ class TestMaterialsApi:
         assert db.rows("course_materials") == []
 
     def test_pii_is_rejected(self):
-        res = self.call("POST", "/materials", self.db(), json={"title": "個案", "content": "身分證 A123456789"})
+        res = self.call("POST", "/materials", self.db(), json={"title": "個案", "content": "身分證 A123456789", "visible_to_students": False})
         assert res.status_code == 400
         assert res.json()["detail"]["code"] == "PII_DETECTED"
 
@@ -339,8 +339,9 @@ class TestAnswerPolicyInChat:
         db.tables["chat_room_bots"][0]["use_materials"] = True
         history = []
         for q in questions_before:
-            history += [{"id": f"s{len(history)}", "user_id": "student-1", "step_id": STEP, "role": "student", "content": q},
-                        {"id": f"b{len(history)}", "user_id": "student-1", "step_id": STEP, "role": "bot",
+            history += [{"id": f"s{len(history)}", "user_id": "student-1", "module_id": MOD, "step_id": STEP,
+                         "role": "student", "content": q},
+                        {"id": f"b{len(history)}", "user_id": "student-1", "module_id": MOD, "step_id": STEP, "role": "bot",
                          "tool_id": TUTOR, "bot_name": "家長", "content": "你覺得呢？"}]
         db.tables["chat_messages"] = history
         reply = AsyncMock(return_value="好")

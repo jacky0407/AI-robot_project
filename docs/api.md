@@ -865,7 +865,7 @@
 | 建立者、HOST | `PATCH /api/teacher/tools/:tool_id` | 修改，只送要改的欄位 |
 | HOST | `DELETE /api/teacher/tools/:tool_id` | 刪除；已排進關卡回 409 `TOOL_IN_USE` |
 
-**可建立／修改的欄位**：`title`、`domain`、`target_competency`、`role_instruction`、`system_prompt`、`teaching_strategy`、`rubric_criteria`（可以是空陣列 = 不評分、只給文字回饋，見 #65；`dimension` 不可重複，可帶額外欄位如 `levels`）、`scale_type`（`4_point` / `5_point` / `100_point` / `pass_fail`）、`error_taxonomy`。建立時另可帶 `status`（`draft` / `published`，預設 `published`）。
+**可建立／修改的欄位**：`title`、`domain`、`target_competency`、`role_instruction`、`system_prompt`、`teaching_strategy`、`rubric_criteria`（可以是空陣列 = 不評分、只給文字回饋，見 #65；`dimension` 不可重複，可帶額外欄位如 `levels`）、`scale_type`（`3_point`～`7_point` 3～7 級量表、`100_point`、`pass_fail`；3、6、7 級需要 migration 032）、`error_taxonomy`。建立時另可帶 `status`（`draft` / `published`，預設 `published`）。
 
 **版本規則：**
 - 內容有改才升版：`version` + 1，`updated_by` / `updated_at` 記修改者；內容沒變回 `changed: false`，不升版
@@ -1350,8 +1350,69 @@ data: {"overall_coherent": false, "passed_checks": 2, "failed_checks": 1, "stren
 - **每日次數按每一則學生訊息扣一次**；個資命中 400，不存、不扣
 - 對話存在 `chat_messages`（`routing.by` = `mention` / `router` / `only_bot` / `evaluate`），只給後端讀寫
 
+### 一個模組一個聊天室（#108，migration 030）
+
+老師 2026-11-26 決定：**模組全部改成聊天，一個模組一個聊天室**。資料結構保留關卡：學生畫面把整個模組合成一間連續的聊天室，關卡是裡面的「階段」。
+
+- 訊息、評分、教師複核、解鎖、表單（#80）、匯出都照舊記在各階段的 `step_id` 底下
+- 機器人回覆時看得到**整個模組最近 40 則**對話（跨階段接續）；學習助教「同一個問題問了幾次」看整個模組
+- **送出評分只評目前階段的對話**；通過後前端重新讀取，後端給下一個階段，前一階段的成果照 #84 傳下去
+- 對話機器人可以只在某個階段（`chat_room_bots.step_id`），也可以整個模組共用（`module_id`，`step_id` 為 NULL）；同一支或同名時以階段的為準
+- 階段沒有任何對話機器人時（例如原本的作答關卡轉過來的），**評分機器人陪學生對話**；這時 @ 評分機器人仍是送出評分
+- migration 030 把既有的 `answer` 關卡全部改成 `chat`，`step_type` 預設改成 `chat`；送出訊息不再擋作答關卡（拿掉 `NOT_CHAT_STEP`）
+
+#### `GET /api/chat/modules/:module_id?step_id=`
+```json
+{ "data": {
+    "module_id": "…", "module_title": "IEP 模組",
+    "stages": [{ "step_id": "…", "step_order": 1, "step_title": "家長晤談", "is_required": true, "passed": true,
+                 "locked": false, "locked_by": null, "form_pending": false,
+                 "evaluator_name": "晤談評分", "intro": "評分機器人的開場白（role_instruction）", "target_competency": "" }],
+    "current_step_id": "…",
+    "completed": false,
+    "messages": [{ "id": "…", "step_id": "…", "role": "student", "content": "…", "bot_name": null, "routed_by": null, "sources": [], "attempt_id": null, "created_at": "…" }],
+    "room": { "chat": true, "step_id": "…", "step_title": "…", "bots": [ … ], "evaluator": { "tool_id": "…", "name": "…" },
+              "evaluator_chats": false, "pass_mode": "score", "scoring": true, "quota": { … } } } }
+```
+- `current_step_id`：`?step_id=` 指定且沒鎖住就用它（回去看已通過的階段）；否則第一個還沒通過、沒鎖住的；都通過就停在最後一個
+- `completed`：必修階段都通過（模組正式的完成條件見 #85）
+- 學生：模組要已發布（否則 `404 MODULE_NOT_FOUND`）；權限同 `check_step_access`
+- 傳訊息照舊用 `POST /api/chat/sessions/:session_id/steps/:step_id/messages`，`step_id` 帶 `room.step_id`
+
+#### 教師端：`GET /api/chat/modules/:module_id/users/:user_id`
+某位學生在整個模組的對話，每則多 `stage`（「階段 2：現況描述」）；另有 `stages[]`（`passed`、`form_pending`）。只限教師端，不扣次數、不呼叫 AI。前端在學習監控的「學生概述」裡。
+
+#### 教師端：`GET` / `PUT /api/modules/:module_id/chat-bots`
+整個模組共用的對話機器人，body 同下面的階段設定。不能放任何階段的評分機器人（`EVALUATOR_IN_LIST`），名稱不能和任何階段的評分機器人一樣（`DUPLICATE_NAME`）；還沒跑 030 時 `PUT` 回 `503 MIGRATION_REQUIRED`。
+
+### 學生附檔、機器人的參考檔（#112，migration 031）
+
+先做「不用保存原始檔」的部分：檔案只取出文字（`core/file_text.py`：pdf、docx、pptx、txt、md，20 MB、300 頁內），**原始檔不保存**，所以還不能下載（Storage 與下載見 #112）。
+
+#### 學生附檔：`POST /api/chat/sessions/:session_id/steps/:step_id/attachments`（SSE）
+multipart：`file`（必填）、`content`（選填，同一則的文字，最多 2000 字）。回應的事件與 `.../messages` 相同。
+
+- 取出文字 → 個資檢查 → 存成一則學生訊息，`attachment = {name, type, chars, text}`；沒打字時 `content` 是「（上傳檔案：檔名）」
+- 回答的機器人讀得到檔案內容（最多約 6,000 字）；送出評分時算進這個階段的對話（每份最多 8,000 字，整段對話上限 20,000 字）
+- 照樣扣一次每日次數；以下錯誤都**不存、不扣**：`400 UNSUPPORTED_FILE`／`FILE_TOO_LARGE`／`EMPTY_FILE`／`BROKEN_FILE`（取文字錯誤）、`400 EMPTY_TEXT`（讀不到文字，例如掃描檔）、`400 ATTACHMENT_TOO_LONG`（文字超過 30,000 字）、`400 PII_DETECTED`（檔案內容有個資）
+- 還沒跑 031：`503 MIGRATION_REQUIRED`（已扣的次數會退回）
+- 訊息回給前端時 `attachment` 只有 `name`、`type`、`chars`（不含檔案內容）；匯出多 `attachment_name`、`attachment_chars`
+
+#### 機器人的參考檔：`/api/teacher/tools/:tool_id/materials`
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| `GET` | `/api/teacher/tools/:tool_id/materials` | 清單（教師端） |
+| `POST` | `/api/teacher/tools/:tool_id/materials` | 貼上文字 `{title, content}` |
+| `POST` | `/api/teacher/tools/:tool_id/materials/upload` | 上傳檔案（multipart：`file`、`title`） |
+| `GET` | `/api/teacher/tools/:tool_id/materials/:material_id/chunks` | 看切段結果 |
+| `DELETE` | `/api/teacher/tools/:tool_id/materials/:material_id` | 刪除 |
+
+- 新增、刪除限機器人建立者或教授（`403 PERMISSION_DENIED`）；個資 `400 PII_DETECTED`；還沒跑 031 `503 MIGRATION_REQUIRED`
+- 用法：這支機器人在聊天室**回答**前用學生的訊息（或附檔開頭）搜尋自己的參考檔，相關的段落放進 prompt、`routing.sources` 標出引用；當**評分機器人**時用這個階段最近的對話搜尋，段落放進評分的 system prompt。沒有參考檔的機器人不會多花向量費用
+- 和課程教材（五之二）分開：課程教材給學習助教查；參考檔只給這支機器人
+
 ### `GET /api/chat/steps/:step_id`
-不是聊天室的關卡回 `{"data": {"chat": false}}`。聊天室回 `chat`、`bots[]`（`tool_id`, `name`, `when_to_use`；只列已發布的）、
+（單一關卡的舊畫面用）不是聊天室的關卡回 `{"data": {"chat": false}}`。聊天室回 `chat`、`bots[]`（`tool_id`, `name`, `when_to_use`；只列已發布的）、
 `evaluator`（`tool_id`, `name`）、`pass_mode`、`scoring`、`messages[]`（只有自己的）、`quota`。
 
 ### `POST /api/chat/sessions/:session_id/steps/:step_id/messages`（SSE）
@@ -1365,7 +1426,7 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 | 評分時另有 | `score_start`、`analysis_start`、`dimension_score`、`score_complete` 或 `feedback_complete`、`pass_status`（同作答關卡） |
 | `error` / `quota_refunded` | 回覆失敗時退回這次次數 |
 
-錯誤：`400 PII_DETECTED`、`400 NOT_CHAT_STEP`、`400 EMPTY_MESSAGE`、`400 NO_CHAT_BOTS`（沒有對話機器人又不是要評分）、
+錯誤：`400 PII_DETECTED`、`400 EMPTY_MESSAGE`、`400 NO_CHAT_BOTS`（沒有對話機器人、也沒有評分機器人）、
 `403`（沒被指派、沒解鎖、Session 不是自己的）、`429 QUOTA_EXCEEDED`、`503 MIGRATION_REQUIRED`。
 
 ### 教師端：`GET` / `PUT /api/modules/:module_id/steps/:step_id/chat-bots`
@@ -1387,13 +1448,26 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 
 | 端點（限教師端） | 說明 |
 |---|---|
-| `GET /api/courses/:course_id/materials` | 教材清單（`title`、`char_count`、`chunk_count`…） |
-| `POST /api/courses/:course_id/materials` | `{title, content}`（最多 200,000 字）→ 切段、算向量、存入；`400 EMPTY_MATERIAL / MATERIAL_TOO_LONG / PII_DETECTED`、`502 EMBEDDING_FAILED` |
-| `POST /api/courses/:course_id/materials/upload` | multipart：`file`（pdf、docx、pptx、txt、md，≤ 20 MB；PDF ≤ 300 頁）、`title`（選填，預設檔名）→ 取文字後同上；`400 UNSUPPORTED_FILE / FILE_TOO_LARGE / BROKEN_FILE / EMPTY_FILE`，掃描的 PDF 沒有文字層回 `EMPTY_MATERIAL` |
+| `GET /api/courses/:course_id/materials` | 教材清單（`title`、`char_count`、`chunk_count`、`visible_to_students`…） |
+| `POST /api/courses/:course_id/materials` | `{title, content, visible_to_students}`（`visible_to_students` 必填；最多 200,000 字）→ 切段、算向量、存入；`400 EMPTY_MATERIAL / MATERIAL_TOO_LONG / PII_DETECTED`、`502 EMBEDDING_FAILED` |
+| `POST /api/courses/:course_id/materials/upload` | multipart：`file`（pdf、docx、pptx、txt、md，≤ 20 MB；PDF ≤ 300 頁）、`title`（選填，預設檔名）、`visible_to_students`（必填，`true`／`false`）→ 取文字後同上；`400 UNSUPPORTED_FILE / FILE_TOO_LARGE / BROKEN_FILE / EMPTY_FILE`，掃描的 PDF 沒有文字層回 `EMPTY_MATERIAL` |
 | `GET /api/courses/:course_id/materials/:id/chunks` | 看切段結果 |
+| `PATCH /api/courses/:course_id/materials/:id` | `{visible_to_students}` 改學生可不可以看；舊教材（沒有全文）打開給學生時把切段拼回存成全文 |
 | `DELETE /api/courses/:course_id/materials/:id` | 刪除（切段一起刪） |
 
 上傳的檔案只依內容判斷格式（不只看副檔名），取出文字（`core/file_text.py`）後走同一個 `core/materials.add_material()`；原始檔不保存。
+
+#### 學生看老師核准的教材（migration 033）
+
+老師新增／上傳教材時一定要選學生可不可以看（`visible_to_students`，沒帶回 422）；選可以的，連全文（取出的文字）一起存進 `course_materials.content`。
+學生在課程頁左欄的「教材」打開 `/student/courses/:course_id/materials` 看。
+
+| 端點（課程 active 成員或教師） | 說明 |
+|---|---|
+| `GET /api/courses/:course_id/student-materials` | 開放給學生的教材清單（`id`、`title`、`source_type`、`char_count`、`created_at`，新的在前），不含全文 |
+| `GET /api/courses/:course_id/student-materials/:id` | 一份教材的全文（`content`）；沒開放的回 `404 MATERIAL_NOT_FOUND` |
+
+不是課程成員（或還在等核准）回 `403 NOT_COURSE_MEMBER`；還沒跑 033 回 `503 MIGRATION_REQUIRED`。
 
 ---
 

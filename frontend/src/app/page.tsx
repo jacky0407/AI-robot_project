@@ -5,7 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
 import { DEFAULT_AFTER_LOGIN, safeNext, withNext } from "@/utils/redirect";
-import { APP_ICON, APP_NAME, APP_NAME_ZH } from "./brand";
+import { APP_ICON, HERO } from "./brand";
+import { A, BODY_FONT, BTN_PRIMARY, BTN_SECONDARY, CARD, TITLE_FONT } from "./theme";
+import ThemeToggle from "./ThemeToggle";
 
 const CALLBACK_ERRORS: Record<string, string> = {
   link_expired: "驗證連結已失效或已被使用。若你已點過驗證信，請直接登入；否則請重新註冊以取得新的驗證信。",
@@ -15,6 +17,17 @@ const CALLBACK_ERRORS: Record<string, string> = {
   account_disabled: "此帳號已停用，無法登入。如有疑問請聯絡老師或平台管理者。",
 };
 
+
+const inputStyle: React.CSSProperties = {
+  boxSizing: "border-box",
+  minHeight: "44px",
+  padding: "10px 12px",
+  borderRadius: "8px",
+  border: `1px solid ${A.line}`,
+  backgroundColor: A.input,
+  color: A.ink,
+  fontSize: "14px",
+};
 
 export default function Home() {
   return (
@@ -185,37 +198,58 @@ function HomeContent() {
   };
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif", padding: "24px" }}>
-      <div style={{ textAlign: "center", marginBottom: "32px" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={APP_ICON} alt="" width={64} height={64} style={{ display: "block", margin: "0 auto 12px" }} />
-        <span style={{ padding: "4px 12px", fontSize: "12px", borderRadius: "9999px", backgroundColor: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.15)", color: "#a5b4fc" }}>
-          {APP_NAME}
-        </span>
-        {/* 手機上依螢幕寬度縮小字級，11 個字放得進一行，不會只剩「室」掉到第二行 */}
-        <h1 style={{ fontSize: "clamp(20px, 7vw, 32px)", fontWeight: "bold", margin: "16px 0 8px 0", color: "#ffffff", textWrap: "balance" }}>
-          {APP_NAME_ZH}
+    <div
+      className="login-root"
+      style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT, padding: "64px 24px 24px", boxSizing: "border-box" }}
+    >
+      {/* 右上角：深淺色切換 */}
+      <div style={{ position: "fixed", top: "16px", right: "16px", zIndex: 10, display: "flex", alignItems: "center", gap: "8px" }}>
+        <ThemeToggle />
+      </div>
+      {/* 品牌區（依團隊提供的圖）：圖示＋英文名稱、中文名稱、副標、分隔線、英文標語、中文標語；字級隨螢幕寬度縮放 */}
+      <div className="login-hero" style={{ width: "100%", maxWidth: "640px", textAlign: "center", marginBottom: "36px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "clamp(10px, 3vw, 18px)" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={APP_ICON} alt="" className="hero-icon" style={{ width: "clamp(40px, 11vw, 64px)", height: "auto", flexShrink: 0 }} />
+          <span className="hero-name" style={{ fontFamily: BODY_FONT, fontSize: "clamp(34px, 10vw, 56px)", fontWeight: 700, letterSpacing: "-0.01em", lineHeight: 1.1, color: A.ink }}>
+            {HERO.name}
+          </span>
+        </div>
+        <h1 style={{ fontFamily: BODY_FONT, fontSize: "clamp(26px, 8vw, 42px)", fontWeight: 900, letterSpacing: "0.04em", margin: "clamp(14px, 3vw, 22px) 0 0", color: A.ink, lineHeight: 1.3 }}>
+          {HERO.title}
         </h1>
-        <p style={{ fontSize: "14px", color: "#94a3b8", margin: 0 }}>
-          學生、教師與工作人員都從這裡登入，系統會依帳號身分開啟對應功能
+        <p style={{ fontSize: "clamp(17px, 4.8vw, 26px)", color: A.muted, margin: "clamp(8px, 2vw, 14px) 0 0", lineHeight: 1.5 }}>{HERO.subtitle}</p>
+        <hr className="hero-rule" style={{ border: "none", borderTop: `1px solid ${A.line}`, margin: "clamp(20px, 5vw, 32px) 0" }} />
+        <p lang="en" style={{ fontSize: "clamp(20px, 5.6vw, 30px)", fontWeight: 700, fontStyle: "italic", color: A.ink, margin: 0, lineHeight: 1.3 }}>
+          {HERO.motto}
+        </p>
+        <p style={{ fontSize: "clamp(16px, 4.4vw, 23px)", color: A.muted, margin: "clamp(10px, 2.5vw, 16px) 0 0", lineHeight: 1.6 }}>
+          {/* 窄螢幕在逗號後換行，不會把「讓專業」拆開 */}
+          {HERO.slogan.split(/(?<=，)/).map((part) => (
+            <span key={part} style={{ display: "inline-block" }}>
+              {part}
+            </span>
+          ))}
         </p>
       </div>
 
       {existingUser && (
-        <div style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "12px 14px", borderRadius: "8px", backgroundColor: "rgba(56, 189, 248, 0.12)", border: "1px solid rgba(56, 189, 248, 0.4)", color: "#bae6fd", fontSize: "13px" }}>
+        <div className="login-note" style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "12px 14px", borderRadius: "6px", backgroundColor: A.primarySoft, borderLeft: `3px solid ${A.primary}`, color: A.ink, fontSize: "14px" }}>
           <div style={{ marginBottom: "8px" }}>目前已登入：{existingUser.email}</div>
           <div style={{ display: "flex", gap: "8px" }}>
             <button
               type="button"
               onClick={handleContinue}
-              style={{ padding: "6px 12px", borderRadius: "6px", border: "none", backgroundColor: "#2563eb", color: "#fff", fontSize: "12px", fontWeight: "bold", cursor: "pointer" }}
+              className="login-btn-primary"
+              style={{ ...BTN_PRIMARY, padding: "7px 14px", fontSize: "13px" }}
             >
               繼續使用
             </button>
             <button
               type="button"
               onClick={handleSignOut}
-              style={{ padding: "6px 12px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.25)", backgroundColor: "transparent", color: "#e2e8f0", fontSize: "12px", cursor: "pointer" }}
+              className="login-btn-secondary"
+              style={{ ...BTN_SECONDARY, padding: "7px 14px", fontSize: "13px", fontWeight: 500 }}
             >
               登出
             </button>
@@ -224,19 +258,20 @@ function HomeContent() {
       )}
 
       {shownError && (
-        <div style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "10px 14px", borderRadius: "8px", backgroundColor: "rgba(239, 68, 68, 0.15)", border: "1px solid rgba(239, 68, 68, 0.4)", color: "#fca5a5", fontSize: "13px" }}>
+        <div className="login-note" role="alert" style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "10px 14px", borderRadius: "6px", backgroundColor: A.badSoft, borderLeft: `3px solid ${A.bad}`, color: A.ink, fontSize: "14px" }}>
           {shownError}
         </div>
       )}
 
       {infoMsg && (
-        <div style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "10px 14px", borderRadius: "8px", backgroundColor: "rgba(34, 197, 94, 0.15)", border: "1px solid rgba(34, 197, 94, 0.4)", color: "#86efac", fontSize: "13px" }}>
+        <div className="login-note" role="status" style={{ width: "100%", maxWidth: "380px", marginBottom: "16px", padding: "10px 14px", borderRadius: "6px", backgroundColor: A.primarySoft, borderLeft: `3px solid ${A.primary}`, color: A.ink, fontSize: "14px" }}>
           {infoMsg}
         </div>
       )}
 
-      <div style={{ width: "100%", maxWidth: "380px", backgroundColor: "#1e293b", borderRadius: "24px", border: "1px solid rgba(255,255,255,0.15)", padding: "28px" }}>
-        <div style={{ display: "flex", gap: "4px", padding: "4px", borderRadius: "10px", backgroundColor: "rgba(255,255,255,0.06)", marginBottom: "16px" }}>
+      <div className="login-card" style={{ ...CARD, width: "100%", maxWidth: "380px", boxSizing: "border-box", padding: "0 28px 28px", overflow: "hidden" }}>
+        {/* 登入／註冊頁籤：跟學生頁首一樣，直角方框、目前的用主色字＋底線 */}
+        <div style={{ display: "flex", margin: "0 -28px 20px", borderBottom: `1px solid ${A.line}` }}>
           {[
             { label: "登入", value: true },
             { label: "註冊", value: false },
@@ -251,27 +286,29 @@ function HomeContent() {
               }}
               style={{
                 flex: 1,
-                padding: "8px 0",
-                borderRadius: "8px",
+                minHeight: "48px",
                 border: "none",
-                fontSize: "13px",
-                fontWeight: "bold",
+                fontSize: "15px",
+                fontWeight: 700,
                 cursor: "pointer",
-                backgroundColor: isLoginMode === tab.value ? "#2563eb" : "transparent",
-                color: isLoginMode === tab.value ? "#fff" : "#94a3b8",
+                color: isLoginMode === tab.value ? A.primary : A.muted,
+                boxShadow: isLoginMode === tab.value ? `inset 0 -3px 0 ${A.primary}` : "none",
               }}
+              className="auth-tab"
+              aria-pressed={isLoginMode === tab.value}
             >
               {tab.label}
             </button>
           ))}
         </div>
+        <style>{`.auth-tab { background-color: transparent; transition: background-color 0.15s; } .auth-tab:hover { background-color: ${A.hover}; }`}</style>
 
-        <h2 style={{ fontSize: "18px", fontWeight: "bold", margin: "0 0 16px 0" }}>
+        <h2 style={{ fontFamily: TITLE_FONT, fontSize: "20px", fontWeight: 700, margin: "0 0 16px 0" }}>
           {isLoginMode ? "登入您的帳號" : "註冊新帳號"}
         </h2>
 
         {!isLoginMode && (
-          <p style={{ fontSize: "12px", color: "#94a3b8", margin: "0 0 16px 0", lineHeight: 1.6 }}>
+          <p style={{ fontSize: "13px", color: A.muted, margin: "0 0 16px 0", lineHeight: 1.7 }}>
             新帳號預設為學生身分。教師／工作人員註冊後，請聯絡管理員開通後台權限。
             <br />
             使用時請勿輸入可以認出個人的資料（真實姓名、身分證字號、電話、地址、生日等），描述案例請用化名。
@@ -282,7 +319,8 @@ function HomeContent() {
           type="button"
           onClick={handleGoogleLogin}
           disabled={googleLoading}
-          style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "10px", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "#fff", color: "#1f2937", fontWeight: "bold", fontSize: "14px", cursor: googleLoading ? "not-allowed" : "pointer", opacity: googleLoading ? 0.5 : 1 }}
+          className="login-google"
+          style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", minHeight: "44px", padding: "10px", borderRadius: "8px", border: `1px solid ${A.line}`, backgroundColor: A.input, color: A.ink, fontWeight: 700, fontSize: "14px", cursor: googleLoading ? "not-allowed" : "pointer", opacity: googleLoading ? 0.5 : 1 }}
         >
           <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
             <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -293,10 +331,10 @@ function HomeContent() {
           {googleLoading ? "跳轉中..." : isLoginMode ? "使用 Google 帳號登入" : "使用 Google 帳號註冊"}
         </button>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "16px 0", fontSize: "12px", color: "#64748b" }}>
-          <div style={{ flex: 1, height: "1px", backgroundColor: "rgba(255,255,255,0.15)" }} />
+        <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "16px 0", fontSize: "12px", color: A.muted }}>
+          <div style={{ flex: 1, height: "1px", backgroundColor: A.line }} />
           或使用電子郵件
-          <div style={{ flex: 1, height: "1px", backgroundColor: "rgba(255,255,255,0.15)" }} />
+          <div style={{ flex: 1, height: "1px", backgroundColor: A.line }} />
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
@@ -308,7 +346,8 @@ function HomeContent() {
               placeholder="姓名 / 稱呼"
               value={formData.name}
               onChange={handleChange}
-              style={{ padding: "10px 12px", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "rgba(255,255,255,0.05)", color: "#fff", fontSize: "14px", outline: "none" }}
+              className="login-input"
+              style={inputStyle}
             />
           )}
 
@@ -319,7 +358,8 @@ function HomeContent() {
             placeholder="電子信箱 (Email)"
             value={formData.email}
             onChange={handleChange}
-            style={{ padding: "10px 12px", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "rgba(255,255,255,0.05)", color: "#fff", fontSize: "14px", outline: "none" }}
+            className="login-input"
+            style={inputStyle}
           />
 
           <div>
@@ -330,14 +370,15 @@ function HomeContent() {
               placeholder="密碼"
               value={formData.password}
               onChange={handleChange}
-              style={{ width: "100%", padding: "10px 12px", borderRadius: "8px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "rgba(255,255,255,0.05)", color: "#fff", fontSize: "14px", outline: "none", boxSizing: "border-box" }}
+              className="login-input"
+              style={{ ...inputStyle, width: "100%" }}
             />
             {/* 忘記密碼連結 */}
             {isLoginMode && (
               <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "6px" }}>
                 <Link
                   href={`/forgot-password?email=${encodeURIComponent(formData.email)}`}
-                  style={{ fontSize: "12px", color: "#38bdf8", textDecoration: "none" }}
+                  style={{ fontSize: "13px", color: A.primary, textDecoration: "none" }}
                 >
                   忘記密碼？
                 </Link>
@@ -348,16 +389,17 @@ function HomeContent() {
           <button
             type="submit"
             disabled={submitting}
-            style={{ marginTop: "8px", opacity: submitting ? 0.5 : 1, padding: "10px", borderRadius: "8px", border: "none", backgroundColor: "#2563eb", color: "#fff", fontWeight: "bold", fontSize: "14px", cursor: "pointer" }}
+            className="login-btn-primary"
+            style={{ ...BTN_PRIMARY, marginTop: "8px", minHeight: "44px", opacity: submitting ? 0.5 : 1 }}
           >
             {submitting ? "處理中..." : isLoginMode ? "登入並進入系統" : "建立帳號"}
           </button>
         </form>
 
-        <div style={{ marginTop: "16px", textAlign: "center", fontSize: "12px", color: "#94a3b8" }}>
+        <div style={{ marginTop: "16px", textAlign: "center", fontSize: "13px", color: A.muted }}>
           <button
             onClick={() => setIsLoginMode(!isLoginMode)}
-            style={{ background: "none", border: "none", color: "#38bdf8", cursor: "pointer", textDecoration: "underline" }}
+            style={{ background: "none", border: "none", color: A.primary, cursor: "pointer", textDecoration: "underline" }}
           >
             {isLoginMode ? "還沒有帳號？前往註冊 →" : "← 已有帳號？返回登入"}
           </button>

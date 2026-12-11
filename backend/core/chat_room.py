@@ -7,22 +7,39 @@
   - 對話 = chat_messages，一位學生在一個關卡一串對話
 
 評分機器人在聊天室裡也能被 @，被 @ 時代表學生要送出評分（api/chat.py）。
+
+一個模組一個聊天室（#108，migration 030）：學生畫面把整個模組合成一間連續的聊天室，關卡是裡面的「階段」。
+  - 對話機器人可以只在某個階段出場（chat_room_bots.step_id），也可以整個模組共用（module_id、step_id 為 NULL）
+  - 階段沒有任何對話機器人時，由評分機器人陪學生對話（chat_partners）
+  - 訊息仍記在各階段的 step_id 底下；機器人回覆時看得到整個模組最近的對話，評分只評這個階段的對話
+
+學生附檔（#112，migration 031）：chat_messages.attachment = {"name", "type", "chars", "text"}，
+  text 是取出的文字（已過個資檢查，原始檔不保存）；機器人回覆與評分都讀得到內容。
 """
 
 import re
 from typing import Optional
 
-from core.ai.agents.chat_agents import ChatBot, ChatTurn
+from core.ai.agents.chat_agents import ATTACHMENT_MESSAGE_CHARS, MESSAGE_CHARS, ChatBot, ChatTurn
 
 BOT_SELECT_020 = "id, tool_id, display_name, when_to_use, sort_order, ai_tools(id, title, system_prompt, role_instruction, status)"
 # migration 021 之後：用 * 一起讀 use_materials（學習助教）與 tool_version（024，停在舊版）
 BOT_SELECT = "*, ai_tools(id, title, system_prompt, role_instruction, status, version)"
-MESSAGE_SELECT = "id, role, tool_id, bot_name, content, routing, attempt_id, created_at"
+# 用 *：還沒跑 031 時沒有 attachment 欄位，照樣讀得到
+MESSAGE_SELECT = "*"
 
 # 一次讀進來的對話則數（畫面與 prompt 共用）；評分時讀整串
 HISTORY_LOAD_LIMIT = 200
-# 送去評分的對話字數上限（與作答字數上限同級，太長就從最舊的捨棄）
-TRANSCRIPT_CHARS = 12000
+# 整個模組的對話（模組聊天室畫面）
+MODULE_HISTORY_LIMIT = 500
+# 機器人回覆時參考的整個模組最近對話則數（跨階段接續）
+MODULE_CONTEXT_TURNS = 40
+# 送去評分的對話字數上限（太長就從最舊的捨棄）；附檔會讓對話變長，所以比作答字數上限寬
+TRANSCRIPT_CHARS = 20000
+# 附檔內容：一份檔案取出的文字上限（超過請學生只上傳需要的部分）、放進對話與評分的字數
+MAX_ATTACHMENT_CHARS = 30000
+ATTACHMENT_TURN_CHARS = 6000
+ATTACHMENT_TRANSCRIPT_CHARS = 8000
 
 UNDEFINED_TABLE = "42P01"
 UNDEFINED_COLUMN = "42703"
@@ -52,32 +69,57 @@ def evaluator_bot(step: dict) -> Optional[ChatBot]:
     )
 
 
-def _select_bots(db, step_id: str):
+def _select_bots(db, step_id: str, column: str = "step_id"):
     """還沒跑 021（沒有 use_materials）時退回舊欄位：聊天室照常，只是沒有學習助教"""
     try:
-        return db.table("chat_room_bots").select(BOT_SELECT).eq("step_id", step_id).order("sort_order").execute()
+        return db.table("chat_room_bots").select(BOT_SELECT).eq(column, step_id).order("sort_order").execute()
     except Exception as e:  # noqa: BLE001
         if getattr(e, "code", None) != UNDEFINED_COLUMN or "use_materials" not in str(e):
             raise
-        return db.table("chat_room_bots").select(BOT_SELECT_020).eq("step_id", step_id).order("sort_order").execute()
+        return db.table("chat_room_bots").select(BOT_SELECT_020).eq(column, step_id).order("sort_order").execute()
 
 
-def load_bots(db, step_id: str, *, published_only: bool = True) -> list[ChatBot]:
-    """聊天室的對話機器人（不含評分機器人），依 sort_order；已封存或未發布的機器人學生端不出現"""
+def _shared_rows(db, module_id: Optional[str]) -> list[dict]:
+    """整個模組共用的對話機器人；還沒跑 030（沒有 module_id 欄位）時當作沒有"""
+    if not module_id:
+        return []
+    try:
+        res = _select_bots(db, module_id, "module_id")
+    except Exception as e:  # noqa: BLE001
+        if migration_missing(e) or "module_id" in str(e):
+            return []
+        raise
+    return [r for r in res.data or [] if not r.get("step_id")]
+
+
+def load_bots(db, step_id: str, *, published_only: bool = True, module_id: Optional[str] = None) -> list[ChatBot]:
+    """
+    聊天室的對話機器人（不含評分機器人），依 sort_order；已封存或未發布的機器人學生端不出現。
+    有 module_id 時再加上整個模組共用的機器人（排在這個階段自己的後面；同一支或同名的以階段的為準）。
+    """
     from core.tool_lock import apply_locked_version
 
     res = _select_bots(db, step_id)
+    stage_rows = sorted(res.data or [], key=lambda r: r.get("sort_order") or 0)
+    shared = sorted(_shared_rows(db, module_id), key=lambda r: r.get("sort_order") or 0)
     bots = []
     cache: dict = {}
-    for row in sorted(res.data or [], key=lambda r: r.get("sort_order") or 0):
+    seen_tools: set = set()
+    seen_names: set = set()
+    for row in stage_rows + shared:
         # 模組停在這支機器人的舊版時，用那一版的角色與指令（#89，migration 024）
         apply_locked_version(db, row, cache=cache)
         tool = row.get("ai_tools") or {}
         if published_only and tool.get("status") != "published":
             continue
+        name = (row.get("display_name") or tool.get("title") or "機器人").strip()
+        if str(row.get("tool_id")) in seen_tools or name.lower() in seen_names:
+            continue
+        seen_tools.add(str(row.get("tool_id")))
+        seen_names.add(name.lower())
         bots.append(ChatBot(
             tool_id=str(row.get("tool_id")),
-            name=(row.get("display_name") or tool.get("title") or "機器人").strip(),
+            name=name,
             when_to_use=row.get("when_to_use") or "",
             system_prompt=tool.get("system_prompt") or "",
             role_instruction=tool.get("role_instruction") or "",
@@ -86,10 +128,29 @@ def load_bots(db, step_id: str, *, published_only: bool = True) -> list[ChatBot]
     return bots
 
 
-def load_bot_rows(db, step_id: str) -> list[dict]:
-    """教師端設定頁用：原始的 chat_room_bots（含機器人名稱與狀態）"""
-    res = _select_bots(db, step_id)
-    rows = sorted(res.data or [], key=lambda r: r.get("sort_order") or 0)
+def chat_partners(bots: list[ChatBot], evaluator: Optional[ChatBot]) -> list[ChatBot]:
+    """
+    學生一般訊息可以由誰回答。老師沒設定任何對話機器人的階段（例如原本的作答關卡轉過來的），
+    由評分機器人陪學生對話；這時 @ 評分機器人仍然是「送出評分」。
+    """
+    if bots or evaluator is None:
+        return bots
+    return [ChatBot(
+        tool_id=evaluator.tool_id,
+        name=evaluator.name,
+        when_to_use="這個階段的對話",
+        system_prompt=evaluator.system_prompt,
+        role_instruction=evaluator.role_instruction,
+    )]
+
+
+def load_bot_rows(db, step_id: str, *, column: str = "step_id") -> list[dict]:
+    """教師端設定頁用：原始的 chat_room_bots（含機器人名稱與狀態）；column = module_id 時是模組共用的"""
+    if column == "module_id":
+        rows = sorted(_shared_rows(db, step_id), key=lambda r: r.get("sort_order") or 0)
+    else:
+        res = _select_bots(db, step_id)
+        rows = sorted(res.data or [], key=lambda r: r.get("sort_order") or 0)
     return [{
         "id": r.get("id"),
         "tool_id": r.get("tool_id"),
@@ -131,8 +192,47 @@ def load_history(db, user_id: str, step_id: str, limit: int = HISTORY_LOAD_LIMIT
     return sorted(rows, key=lambda r: r.get("created_at") or "")
 
 
+def load_module_history(db, user_id: str, module_id: str, limit: int = MODULE_HISTORY_LIMIT) -> list[dict]:
+    """這位學生在整個模組（所有階段）的對話，舊 → 新；每則帶 step_id"""
+    res = (
+        db.table("chat_messages")
+        .select(MESSAGE_SELECT)
+        .eq("user_id", user_id)
+        .eq("module_id", module_id)
+        .order("created_at", desc=True)
+        .limit(limit)
+        .execute()
+    )
+    rows = res.data or []
+    return sorted(rows, key=lambda r: r.get("created_at") or "")
+
+
+def attachment_of(row: dict) -> Optional[dict]:
+    att = row.get("attachment") if isinstance(row, dict) else None
+    return att if isinstance(att, dict) and att.get("name") else None
+
+
+def with_attachment(content: str, attachment: Optional[dict], limit: int) -> str:
+    """學生訊息＋附檔內容（給機器人讀、給評分機器人評）"""
+    if not attachment:
+        return content
+    text = (attachment.get("text") or "").strip()
+    if len(text) > limit:
+        text = text[:limit] + "…（後面省略）"
+    return f"{content}\n\n〔學生附檔：{attachment['name']}〕\n{text}".strip()
+
+
 def to_turns(rows: list[dict]) -> list[ChatTurn]:
-    return [ChatTurn(role=r.get("role") or "student", content=r.get("content") or "", bot_name=r.get("bot_name")) for r in rows]
+    turns = []
+    for r in rows:
+        att = attachment_of(r)
+        turns.append(ChatTurn(
+            role=r.get("role") or "student",
+            content=with_attachment(r.get("content") or "", att, ATTACHMENT_TURN_CHARS),
+            bot_name=r.get("bot_name"),
+            max_chars=ATTACHMENT_MESSAGE_CHARS if att else MESSAGE_CHARS,
+        ))
+    return turns
 
 
 def save_message(db, row: dict) -> dict:
@@ -150,7 +250,8 @@ def transcript_for_evaluation(rows: list[dict], limit: int = TRANSCRIPT_CHARS) -
         if (r.get("routing") or {}).get("by") == "evaluate" and r.get("role") == "bot":
             continue
         speaker = "學生" if r.get("role") == "student" else (r.get("bot_name") or "機器人")
-        lines.append(f"{speaker}：{(r.get('content') or '').strip()}")
+        content = with_attachment((r.get("content") or "").strip(), attachment_of(r), ATTACHMENT_TRANSCRIPT_CHARS)
+        lines.append(f"{speaker}：{content}")
 
     kept, total = [], 0
     for line in reversed(lines):
@@ -174,5 +275,8 @@ def public_message(row: dict) -> dict:
         # 學習助教引用的教材段落（例如「IEP 撰寫指引・第 2 段」）
         "sources": routing.get("sources") or [],
         "attempt_id": row.get("attempt_id"),
+        "step_id": row.get("step_id"),
+        # 學生附檔：只回檔名、格式、字數（內容不回給前端）
+        "attachment": {k: att.get(k) for k in ("name", "type", "chars")} if (att := attachment_of(row)) else None,
         "created_at": row.get("created_at"),
     }

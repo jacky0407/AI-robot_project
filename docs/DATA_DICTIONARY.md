@@ -69,7 +69,7 @@
 |---|---|---|---|---|
 | `ai_total_score` | AI 初評總分 | 整數 0–100 | 沒有評分時空白（`give_hint`、`escalate`、機器人沒有評分規準） | 加權百分制：Σ（構面得分 ÷ 該構面滿分 × 權重）÷ Σ權重 × 100，四捨五入。權重 = 評分規準的「配分」`rubric_criteria[].max_score`；所有構面都沒配分時等權重 |
 | `ai_confidence` | AI 對這次評分的把握程度 | 小數 0–1 | 同上 | AI 自評；**< 0.7 會被標成需要教師複核**（`ai_evaluations.needs_teacher_review`） |
-| `ai_dimensions` | 逐構面得分 | `構面名稱:得分/滿分`，多個構面以 `;` 分隔（例：`客觀事實辨識:3/4;推論與假設區分:2/4`） | 同上 | 滿分依量表：`4_point` = 4、`5_point` = 5、`100_point` = 100、`pass_fail` = 1（`ai_tools.scale_type`）；評分失敗的構面給最低分 |
+| `ai_dimensions` | 逐構面得分 | `構面名稱:得分/滿分`，多個構面以 `;` 分隔（例：`客觀事實辨識:3/4;推論與假設區分:2/4`） | 同上 | 滿分依量表：`3_point`～`7_point` = 3～7、`100_point` = 100、`pass_fail` = 1（`ai_tools.scale_type`）；評分失敗的構面給最低分 |
 | `detected_errors` | AI 偵測到的錯誤類型代碼 | 代碼以 `;` 分隔（例：`diagnosis_only;vague_goal`） | 機器人沒有定義錯誤分類、或沒偵測到時空白 | `ai_evaluations.detected_errors[].code`；代碼的定義在該機器人的 `ai_tools.error_taxonomy` |
 
 ### 2.4 分層提示
@@ -108,6 +108,8 @@
 | `sources` | 學習助教引用的教材段落 | `教材名・第 N 段`，以 `;` 分隔 | 沒有引用時空白 | `routing.sources` |
 | `evaluation_attempt_number` | 評分結果對應的作答是第幾次 | 整數 | 不是評分結果時空白 | `chat_messages.attempt_id` 對到 `step_attempts.attempt_number`；可以和「作答」資料集用 學生＋關卡＋次數 對起來 |
 | `message_chars` | 訊息字數 | 整數 | 0 | `content` 的字元數 |
+| `attachment_name` | 學生這則訊息附的檔名 | 文字 | 沒有附檔時空白 | `chat_messages.attachment.name`（#112，migration 031）；原始檔不保存 |
+| `attachment_chars` | 附檔取出的文字字數 | 整數 | 沒有附檔時空白 | `attachment.chars`；檔案內容不匯出（已過個資檢查，但仍屬學生作品） |
 | `message_text` | 訊息內容（勾選「含作答內容」才有這欄） | 文字 | — | 研究用：個資片段換成 `[已遮罩]`；教學用：原文 |
 
 ### 2.7 表單填答（`dataset = form_responses`，#80）
@@ -145,7 +147,8 @@ erDiagram
     learning_modules ||--o{ module_steps : "關卡"
     ai_tools ||--o{ module_steps : "評分／作答機器人"
     ai_tools ||--o{ ai_tool_versions : "舊版本"
-    module_steps ||--o{ chat_room_bots : "聊天室對話機器人"
+    module_steps ||--o{ chat_room_bots : "只在這個階段的對話機器人"
+    learning_modules ||--o{ chat_room_bots : "整個模組共用的對話機器人"
     profiles ||--o{ step_attempts : "作答"
     module_steps ||--o{ step_attempts : "作答"
     step_attempts ||--o| ai_evaluations : "AI 初評"
@@ -174,7 +177,7 @@ erDiagram
 | `ai_evaluations` | 一次 AI 初評 | 分數、構面、信心值、錯誤、當時參考的記憶（`memory_snapshot`）、機器人版本 | schema、001、015、022 |
 | `teacher_reviews` | 一次教師判定 | 最終判定，永不被 AI 覆蓋 | schema |
 | `prompt_logs` | 一則提示 | 提示層級、觸發方式、來源 | schema、001 |
-| `chat_room_bots`、`chat_messages` | 聊天室的機器人設定、一則聊天訊息 | 誰說的、哪個機器人回答、調度理由、助教引用與是否直接給答案 | 020、021 |
+| `chat_room_bots`、`chat_messages` | 聊天室的機器人設定（某個階段或整個模組共用）、一則聊天訊息 | 誰說的、哪個機器人回答、調度理由、助教引用與是否直接給答案。一個模組一個聊天室（#108）：訊息仍記在各階段的 `step_id`，匯出的 `step_order`、`step_title` 就是「階段」 | 020、021、030 |
 | `learner_profiles` | 學習者側寫的一個版本（只新增不覆蓋） | 錯誤習慣、構面掌握度隨時間的變化 | 015 |
 | `course_materials`、`material_chunks` | 課程教材、教材切段 | 學習助教的參考資料 | 021 |
 | `forms`、`form_responses` | 機器人的一份表單的一個版本、一次填答或略過 | 前後測、反思、研究問卷；連到作答與當時的 AI 分數 | schema、029 |

@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { ApiError, apiDownload } from "@/utils/api";
+import { A, TITLE_FONT } from "../../../theme";
 
 type Kind = "research" | "teaching";
 // 匯出什麼（#83）：作答或聊天訊息各一個 CSV，或兩個都放進同一個 Excel（兩個工作表）
@@ -21,10 +22,10 @@ const field: React.CSSProperties = {
   width: "100%",
   padding: "6px 8px",
   borderRadius: "6px",
-  border: "1px solid rgba(255,255,255,0.2)",
-  backgroundColor: "#0f172a",
-  color: "#fff",
-  fontSize: "12px",
+  border: `1px solid ${A.line}`,
+  backgroundColor: A.input,
+  color: A.ink,
+  fontSize: "13px",
 };
 
 export default function ExportTab({ courseId }: { courseId: string }) {
@@ -78,10 +79,10 @@ export default function ExportTab({ courseId }: { courseId: string }) {
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "12px", maxWidth: "520px", fontSize: "13px", color: "#cbd5e1" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "12px", maxWidth: "520px", fontSize: "13px", color: A.ink2 }}>
       <div>
-        <h2 style={{ fontSize: "16px", fontWeight: "bold", margin: "0 0 4px", color: "#f8fafc" }}>資料匯出</h2>
-        <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>把這門課學生的作答、評分與聊天訊息匯出成 CSV 或 Excel。每個欄位的意思見資料字典（docs/DATA_DICTIONARY.md）。</p>
+        <h2 style={{ fontFamily: TITLE_FONT, fontSize: "16px", fontWeight: 700, margin: "0 0 4px", color: A.ink }}>資料匯出</h2>
+        <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>把這門課學生的作答、評分與聊天訊息匯出成 CSV 或 Excel。每個欄位的意思見資料字典（docs/DATA_DICTIONARY.md）。</p>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
@@ -90,7 +91,7 @@ export default function ExportTab({ courseId }: { courseId: string }) {
           <span>
             研究用（去識別化）
             <br />
-            <span style={{ color: "#64748b" }}>姓名、Email 換成匿名研究編號；只含同意研究使用的學生</span>
+            <span style={{ color: A.muted }}>姓名、Email 換成匿名研究編號；只含同意研究使用的學生</span>
           </span>
         </label>
         <label style={{ display: "flex", gap: "6px", alignItems: "flex-start" }}>
@@ -98,7 +99,7 @@ export default function ExportTab({ courseId }: { courseId: string }) {
           <span>
             教學用（含姓名）
             <br />
-            <span style={{ color: "#64748b" }}>供教學管理，不可用於研究發表</span>
+            <span style={{ color: A.muted }}>供教學管理，不可用於研究發表</span>
           </span>
         </label>
       </div>
@@ -121,7 +122,7 @@ export default function ExportTab({ courseId }: { courseId: string }) {
             <span>
               {o.label}
               <br />
-              <span style={{ color: "#64748b" }}>{o.hint}</span>
+              <span style={{ color: A.muted }}>{o.hint}</span>
             </span>
           </label>
         ))}
@@ -135,12 +136,12 @@ export default function ExportTab({ courseId }: { courseId: string }) {
       <button
         onClick={handleExport}
         disabled={busy || !courseId}
-        style={{ alignSelf: "flex-start", padding: "9px 22px", border: "none", backgroundColor: busy ? "#334155" : "#16a34a", color: "#fff", borderRadius: "6px", fontSize: "13px", fontWeight: "bold", cursor: busy ? "default" : "pointer" }}
+        style={{ alignSelf: "flex-start", padding: "9px 22px", border: "none", backgroundColor: busy ? A.line : A.primary, color: A.onPrimary, borderRadius: "6px", fontSize: "13px", fontWeight: 700, cursor: busy ? "default" : "pointer" }}
       >
         {busy ? "匯出中…" : output === "xlsx" ? "匯出 Excel" : "匯出 CSV"}
       </button>
-      <p style={{ margin: 0, fontSize: "12px", color: "#64748b" }}>只有教授可以匯出；每次匯出都會留下紀錄。</p>
-      {msg && <p style={{ margin: 0, color: msg.ok ? "#86efac" : "#fca5a5" }}>{msg.text}</p>}
+      <p style={{ margin: 0, fontSize: "12px", color: A.muted }}>只有教授可以匯出；每次匯出都會留下紀錄。</p>
+      {msg && <p style={{ margin: 0, color: msg.ok ? A.primary : A.bad }}>{msg.text}</p>}
     </div>
   );
 }

@@ -200,3 +200,56 @@ class TestNormalizeRubric:
         assert "客觀事實辨識" in text
         assert "40%" in text          # 不是 40.0%
         assert "4分" in text and "1分" in text
+
+
+# ── 3～7 級量表（老師 2026-11-30 要求，migration 032）────────────────────────
+
+from core.ai.rubric_formatter import build_default_levels, normalize_rubric, scale_max_score  # noqa: E402
+
+
+class TestThreeToSevenPointScales:
+
+    @pytest.mark.parametrize("points", [3, 4, 5, 6, 7])
+    def test_levels_count_and_scores(self, points):
+        levels = build_default_levels("能具體描述行為", f"{points}_point")
+        assert [lv["score"] for lv in levels] == list(range(points, 0, -1))
+
+    @pytest.mark.parametrize("points", [3, 6, 7])
+    def test_descriptions_are_distinct_and_keep_criterion(self, points):
+        levels = build_default_levels("能具體描述行為", f"{points}_point")
+        assert len({lv["description"] for lv in levels}) == points
+        assert all("能具體描述行為" in lv["description"] for lv in levels)
+
+    @pytest.mark.parametrize("points", [3, 6, 7])
+    def test_scale_max_score(self, points):
+        assert scale_max_score(f"{points}_point") == points
+
+    def test_normalized_rubric_uses_seven_levels(self):
+        rubric = normalize_rubric([{"dimension": "具體性", "max_score": 50, "description": "具體"}], 70, "7_point")
+        dim = rubric["dimensions"][0]
+        assert max(lv["score"] for lv in dim["levels"]) == 7 and len(dim["levels"]) == 7
+
+    def test_unknown_scale_falls_back_to_four(self):
+        assert [lv["score"] for lv in build_default_levels("x", "9_point")] == [4, 3, 2, 1]
+
+
+class TestScaleTypeAccepted:
+
+    def test_api_accepts_three_to_seven_points(self):
+        from typing import get_args
+
+        from api.teacher import ScaleType
+
+        allowed = set(get_args(ScaleType))
+        assert {f"{n}_point" for n in range(3, 8)} <= allowed
+        assert "2_point" not in allowed and "8_point" not in allowed
+
+    def test_every_allowed_scale_has_levels_or_is_special(self):
+        from typing import get_args
+
+        from api.teacher import ScaleType
+        from core.ai.rubric_formatter import _LEVEL_PREFIXES
+
+        for scale in get_args(ScaleType):
+            if scale.endswith("_point") and scale != "100_point":
+                assert scale_max_score(scale) in _LEVEL_PREFIXES

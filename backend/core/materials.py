@@ -7,6 +7,9 @@
             助教回答前用學生的問題搜尋這門課的教材（match_material_chunks，不跨課程）
   作答紀錄：不進向量庫；後端依登入身分直接查自己的作答與回饋，看不到別人的
 
+  機器人的參考檔（#112，migration 031）：老師上傳到某支機器人 → 同樣切段與向量（material_chunks.tool_id）
+            這支機器人回答、評分前用學生的訊息搜尋自己的參考檔（match_tool_chunks，不跨機器人）
+
 個資：教材取出的文字先過 core/privacy.detect_pii，命中就擋下請老師修改（規則只能加嚴，不在這裡放寬）。
 """
 
@@ -86,21 +89,38 @@ def check_material_text(text: str) -> None:
         raise MaterialError("PII_DETECTED", pii.warning_message, {"detected_types": pii.detected_types})
 
 
-async def add_material(db, *, course_id: str, title: str, text: str, created_by: str, source_type: str = "text") -> dict:
-    """檢查 → 切段 → 向量 → 寫入。向量算失敗就整份不存（不留下半份教材）。"""
+async def add_material(
+    db, *, title: str, text: str, created_by: str, source_type: str = "text",
+    course_id: str | None = None, tool_id: str | None = None,
+    visible_to_students: bool | None = None,
+) -> dict:
+    """
+    檢查 → 切段 → 向量 → 寫入。向量算失敗就整份不存（不留下半份教材）。
+    course_id = 課程教材（學習助教查）；tool_id = 機器人的參考檔（只有這支機器人查），兩者給一個。
+    visible_to_students：課程教材給不給學生在課程頁看（migration 033）；有給時連全文一起存，學生看全文用。
+      None＝不寫這兩欄（機器人的參考檔，或還沒跑 033 的舊流程）。
+    """
+    if bool(course_id) == bool(tool_id):
+        raise ValueError("course_id 與 tool_id 要剛好給一個")
+    owner = {"course_id": course_id} if course_id else {"tool_id": tool_id}
     check_material_text(text)
     chunks = chunk_text(text)
     if len(chunks) > MAX_CHUNKS:
         raise MaterialError("MATERIAL_TOO_LONG", "教材切出來的段落太多，請分成幾份上傳")
     vectors = await embed_texts(chunks)
 
+    student_fields = (
+        {"visible_to_students": bool(visible_to_students), "content": text.strip()}
+        if course_id and visible_to_students is not None else {}
+    )
     material = db.table("course_materials").insert({
-        "course_id": course_id, "title": title, "source_type": source_type,
+        **owner, "title": title, "source_type": source_type,
         "char_count": len(text), "chunk_count": len(chunks), "created_by": created_by,
+        **student_fields,
     }).execute().data[0]
     try:
         db.table("material_chunks").insert([
-            {"material_id": material["id"], "course_id": course_id, "chunk_index": i,
+            {"material_id": material["id"], **owner, "chunk_index": i,
              "content": chunk, "embedding": vector}
             for i, (chunk, vector) in enumerate(zip(chunks, vectors))
         ]).execute()
@@ -108,6 +128,34 @@ async def add_material(db, *, course_id: str, title: str, text: str, created_by:
         db.table("course_materials").delete().eq("id", material["id"]).execute()
         raise
     return material
+
+
+def material_full_text(db, material: dict) -> str:
+    """
+    給學生看的教材全文：有存 content（migration 033 之後上傳的）就用；
+    之前的教材沒有全文，由切段依序拼回（太長的段落切段時有重疊，拼回時把重疊的部分去掉）。
+    """
+    if material.get("content"):
+        return material["content"]
+    rows = (
+        db.table("material_chunks").select("chunk_index, content")
+        .eq("material_id", material["id"]).order("chunk_index").execute().data or []
+    )
+    text = ""
+    for row in sorted(rows, key=lambda r: r.get("chunk_index") or 0):
+        piece = row.get("content") or ""
+        if not text:
+            text = piece
+            continue
+        # 找出上一段結尾與這一段開頭重疊的最長部分（最多 CHUNK_OVERLAP 字），去掉再接；
+        # 太短的重疊（少於 20 字）多半是巧合（例如都是「。」），當成兩段
+        overlap = 0
+        for n in range(min(CHUNK_OVERLAP, len(piece), len(text)), 19, -1):
+            if text.endswith(piece[:n]):
+                overlap = n
+                break
+        text = text + piece[overlap:] if overlap else f"{text}\n\n{piece}"
+    return text
 
 
 def courses_for_module(db, user_id: str, module_id: str, *, is_staff: bool = False) -> list[str]:
@@ -140,6 +188,46 @@ async def search_materials(db, course_ids: list[str], question: str, top_k: int 
         for r in (res.data or [])
         if float(r.get("similarity") or 0) >= MIN_SIMILARITY
     ]
+
+
+def tools_with_materials(db, tool_ids: list[str]) -> set[str]:
+    """這些機器人裡，哪些有參考檔（沒有的就不用算向量、不用搜）；還沒跑 031 時當作都沒有"""
+    ids = sorted({t for t in tool_ids if t})
+    if not ids:
+        return set()
+    try:
+        rows = db.table("course_materials").select("tool_id").in_("tool_id", ids).execute().data or []
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"讀取機器人參考檔失敗（是否尚未執行 migration 031？）：{e}")
+        return set()
+    return {str(r.get("tool_id")) for r in rows if isinstance(r, dict) and r.get("tool_id")}
+
+
+async def search_tool_materials(db, tool_id: str, query: str, top_k: int = TOP_K) -> list[RetrievedChunk]:
+    """用學生的訊息搜尋這支機器人的參考檔；搜不到或失敗都回空清單（不擋對話與評分）"""
+    if not tool_id or not (query or "").strip():
+        return []
+    try:
+        vector = await embed_query(query)
+        res = db.rpc("match_tool_chunks", {"p_tool_ids": [tool_id], "p_query": vector, "p_match_count": top_k}).execute()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"搜尋機器人參考檔失敗：{e}")
+        return []
+    return [
+        RetrievedChunk(title=r.get("title") or "參考檔", chunk_index=int(r.get("chunk_index") or 0),
+                       content=r.get("content") or "", similarity=float(r.get("similarity") or 0))
+        for r in (res.data or [])
+        if float(r.get("similarity") or 0) >= MIN_SIMILARITY
+    ]
+
+
+def tool_context_block(chunks: list[RetrievedChunk], *, for_evaluation: bool = False) -> str:
+    """放進機器人 system prompt 的參考檔段落；沒有相關段落就回空字串（不要求機器人說找不到）"""
+    if not chunks:
+        return ""
+    head = ("【評分參考資料（老師放在這支機器人的參考檔）：評分時依這些內容判斷，引用時標出來源】" if for_evaluation
+            else "【你的參考資料（老師放在你這裡的參考檔）：回答時依這些內容，引用時標出來源，例如 [檔名・第 2 段]】")
+    return "\n\n".join([head, *(f"[{c.label}]\n{c.content}" for c in chunks)])
 
 
 def own_attempt_lines(db, user_id: str, module_id: str, limit: int = OWN_ATTEMPTS) -> list[str]:

@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 # 放進 prompt 的對話則數上限：太長會變慢、變貴，最舊的先捨棄
 HISTORY_LIMIT = 30
 MESSAGE_CHARS = 1500
+# 學生附檔的訊息（#112）：檔案內容要讓機器人讀得到，放寬字數
+ATTACHMENT_MESSAGE_CHARS = 8000
 
 
 @dataclass
@@ -41,6 +43,8 @@ class ChatTurn:
     role: str          # student | bot
     content: str
     bot_name: str | None = None
+    # 這則的字數上限；附檔的學生訊息比較長（ATTACHMENT_MESSAGE_CHARS）
+    max_chars: int = MESSAGE_CHARS
 
 
 def _clip(text: str, limit: int = MESSAGE_CHARS) -> str:
@@ -94,7 +98,8 @@ class ChatBotAgent:
     """被選中的機器人回覆一則訊息"""
 
     async def reply(
-        self, bot: ChatBot, others: list[ChatBot], history: list[ChatTurn], message: str, context: str = ""
+        self, bot: ChatBot, others: list[ChatBot], history: list[ChatTurn], message: str, context: str = "",
+        message_chars: int = MESSAGE_CHARS,
     ) -> str:
         """context：學習助教查到的教材與作答紀錄（core/materials.context_block），沒有就空字串"""
         roster = "、".join(b.name for b in others if b.tool_id != bot.tool_id) or "（沒有）"
@@ -111,12 +116,12 @@ class ChatBotAgent:
         messages = [SystemMessage(content=system)]
         for turn in history[-HISTORY_LIMIT:]:
             if turn.role == "student":
-                messages.append(HumanMessage(content=_clip(turn.content)))
+                messages.append(HumanMessage(content=_clip(turn.content, turn.max_chars)))
             else:
                 # 別的機器人說的話標上名字，才分得出是誰說的
                 prefix = "" if turn.bot_name == bot.name else f"（{turn.bot_name or '其他機器人'}說）"
                 messages.append(AIMessage(content=prefix + _clip(turn.content)))
-        messages.append(HumanMessage(content=_clip(message)))
+        messages.append(HumanMessage(content=_clip(message, message_chars)))
 
         text = await invoke_with_retry(chat_llm(0.5, light=True), messages, label=f"chat_bot:{bot.name}")
         return text.strip()

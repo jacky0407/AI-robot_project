@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/utils/api";
 import { type Member, type MemberStatus, errorText, smallBtn } from "../shared";
+import { A, TITLE_FONT } from "../../../theme";
 
 type MemberAction = "approve" | "reject" | "remove";
 
@@ -59,43 +60,43 @@ export default function MembersTab({ courseId, onChanged }: { courseId: string; 
 
   return (
     <div>
-      <h2 style={{ fontSize: "16px", fontWeight: "bold", margin: "0 0 4px" }}>成員清單</h2>
-      <p style={{ fontSize: "12px", color: "#94a3b8", margin: "0 0 16px" }}>學生用邀請碼加入後會出現在這裡；課程設定為需核准時，要在「待審核申請」按核准。</p>
+      <h2 style={{ fontFamily: TITLE_FONT, fontSize: "16px", fontWeight: 700, margin: "0 0 4px" }}>成員清單</h2>
+      <p style={{ fontSize: "12px", color: A.muted, margin: "0 0 16px" }}>學生用邀請碼加入後會出現在這裡；課程設定為需核准時，要在「待審核申請」按核准。</p>
 
-      {members === null && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>載入中…</p>}
-      {error && <p style={{ fontSize: "13px", color: "#fca5a5", margin: 0 }}>{error}</p>}
-      {members?.length === 0 && !error && <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>目前還沒有學生申請或加入。把邀請碼給學生後，他們就會出現在這裡。</p>}
+      {members === null && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>載入中…</p>}
+      {error && <p style={{ fontSize: "13px", color: A.bad, margin: 0 }}>{error}</p>}
+      {members?.length === 0 && !error && <p style={{ fontSize: "13px", color: A.muted, margin: 0 }}>目前還沒有學生申請或加入。把邀請碼給學生後，他們就會出現在這裡。</p>}
 
       {GROUPS.map(({ status, title }) => {
         const list = members?.filter((m) => m.status === status) ?? [];
         if (list.length === 0) return null;
         return (
           <div key={status} style={{ marginBottom: "18px" }}>
-            <h3 style={{ fontSize: "13px", fontWeight: "bold", margin: "0 0 8px", color: status === "pending" ? "#fbbf24" : "#cbd5e1" }}>
+            <h3 style={{ fontFamily: TITLE_FONT, fontSize: "13px", fontWeight: 700, margin: "0 0 8px", color: status === "pending" ? A.warn : A.ink2 }}>
               {title}（{list.length}）
             </h3>
             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
               {list.map((m) => (
-                <div key={m.user_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", fontSize: "13px", padding: "10px 12px", borderRadius: "8px", backgroundColor: "rgba(255,255,255,0.04)" }}>
+                <div key={m.user_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", fontSize: "13px", padding: "10px 12px", borderRadius: "8px", backgroundColor: A.page }}>
                   <span style={{ minWidth: 0 }}>
                     <b>{m.full_name || "（未填姓名）"}</b>
-                    <span style={{ fontSize: "12px", color: "#94a3b8", marginLeft: "8px" }}>{m.email}</span>
-                    {m.invite_code && <span style={{ fontSize: "11px", color: "#64748b", marginLeft: "8px" }}>邀請碼 {m.invite_code}</span>}
-                    {m.joined_at && <span style={{ fontSize: "11px", color: "#64748b", marginLeft: "8px" }}>{new Date(m.joined_at).toLocaleDateString()}</span>}
+                    <span style={{ fontSize: "12px", color: A.muted, marginLeft: "8px" }}>{m.email}</span>
+                    {m.invite_code && <span style={{ fontSize: "11px", color: A.muted, marginLeft: "8px" }}>邀請碼 {m.invite_code}</span>}
+                    {m.joined_at && <span style={{ fontSize: "11px", color: A.muted, marginLeft: "8px" }}>{new Date(m.joined_at).toLocaleDateString()}</span>}
                   </span>
                   <span style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
                     {m.status !== "active" && (
-                      <button disabled={busy === m.user_id} onClick={() => act(m, "approve")} style={{ ...smallBtn, backgroundColor: "#16a34a", color: "#fff", border: "none" }}>
+                      <button disabled={busy === m.user_id} onClick={() => act(m, "approve")} style={{ ...smallBtn, backgroundColor: A.primary, color: A.onPrimary, border: "none" }}>
                         {m.status === "pending" ? "核准" : "重新加入"}
                       </button>
                     )}
                     {m.status === "pending" && (
-                      <button disabled={busy === m.user_id} onClick={() => act(m, "reject")} style={{ ...smallBtn, color: "#f87171" }}>
+                      <button disabled={busy === m.user_id} onClick={() => act(m, "reject")} style={{ ...smallBtn, color: A.bad }}>
                         拒絕
                       </button>
                     )}
                     {m.status === "active" && (
-                      <button disabled={busy === m.user_id} onClick={() => act(m, "remove")} style={{ ...smallBtn, color: "#f87171" }}>
+                      <button disabled={busy === m.user_id} onClick={() => act(m, "remove")} style={{ ...smallBtn, color: A.bad }}>
                         移出
                       </button>
                     )}

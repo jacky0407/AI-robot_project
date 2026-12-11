@@ -6,8 +6,9 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { apiFetch } from "@/utils/api";
 import ForwardReview, { type ForwardDetail } from "./ForwardReview";
+import AdminHeader from "../../courses/AdminHeader";
+import { A, BODY_FONT, TITLE_FONT } from "../../../theme";
 import { PrivacyHint } from "@/components/PrivacyNotice";
-import AdminNav from "../../AdminNav";
 
 type DimensionScore = { dimension: string; score: number; max_score: number; reason?: string; evidence?: string };
 type DetectedError = { code: string; label?: string; explanation?: string; evidence?: string };
@@ -57,9 +58,9 @@ const DECISIONS = [
   { value: "request_retry", label: "要求學生重做" },
 ];
 
-const card: React.CSSProperties = { backgroundColor: "#1e293b", borderRadius: "12px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" };
-const field: React.CSSProperties = { padding: "8px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "rgba(255,255,255,0.05)", color: "#fff", fontSize: "13px", outline: "none" };
-const inset = "rgba(255,255,255,0.04)";
+const card: React.CSSProperties = { backgroundColor: A.card, borderRadius: "12px", padding: "20px", border: `1px solid ${A.line}` };
+const field: React.CSSProperties = { padding: "8px", borderRadius: "6px", border: `1px solid ${A.line}`, backgroundColor: A.input, color: A.ink, fontSize: "13px", outline: "none" };
+const inset = A.page;
 
 // useSearchParams() 必須包在 <Suspense> 裡，否則 next build 預先產生頁面時會失敗
 export default function ReviewDetailPage() {
@@ -148,50 +149,47 @@ function ReviewDetail() {
   const ev = data?.ai_evaluation;
 
   return (
-    <div style={{ minHeight: "100vh", backgroundColor: "#0f172a", color: "#f8fafc", fontFamily: "sans-serif", colorScheme: "dark" }}>
-      <header style={{ display: "flex", alignItems: "center", gap: "12px", padding: "14px 24px", backgroundColor: "#1e293b", borderBottom: "1px solid rgba(255,255,255,0.1)", flexWrap: "wrap" }}>
-        <span style={{ backgroundColor: "#16a34a", color: "#fff", padding: "4px 8px", borderRadius: "6px", fontSize: "12px", fontWeight: "bold" }}>管理與複核後台</span>
-        <AdminNav />
-      </header>
+    <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
+      <AdminHeader />
       <div style={{ maxWidth: "960px", margin: "0 auto", padding: "24px 16px", display: "flex", flexDirection: "column", gap: "16px" }}>
-        <Link href={backHref} style={{ fontSize: "13px", color: "#4ade80", textDecoration: "none" }}>
+        <Link href={backHref} style={{ fontSize: "13px", color: A.primary, textDecoration: "none" }}>
           {courseParam ? "← 返回這門課的待複核" : "← 返回課程管理"}
         </Link>
 
         {errorMsg && (
-          <div style={{ padding: "10px 14px", borderRadius: "8px", backgroundColor: "rgba(239,68,68,0.15)", border: "1px solid rgba(239,68,68,0.4)", color: "#fca5a5", fontSize: "13px" }}>{errorMsg}</div>
+          <div style={{ padding: "10px 14px", borderRadius: "8px", backgroundColor: A.badSoft, border: `1px solid ${A.badLine}`, color: A.bad, fontSize: "13px" }}>{errorMsg}</div>
         )}
 
-        {!data && !errorMsg && <p style={{ fontSize: "13px", color: "#94a3b8" }}>載入中…</p>}
+        {!data && !errorMsg && <p style={{ fontSize: "13px", color: A.muted }}>載入中…</p>}
 
         {data && ev && (
           <>
             <div style={card}>
-              <h1 style={{ fontSize: "18px", fontWeight: "bold", margin: "0 0 6px 0" }}>
+              <h1 style={{ fontFamily: TITLE_FONT, fontSize: "18px", fontWeight: 700, margin: "0 0 6px 0" }}>
                 {data.student.full_name || data.student.email}・{data.step.step_title}
               </h1>
-              <p style={{ fontSize: "12px", color: "#94a3b8", margin: 0 }}>
+              <p style={{ fontSize: "12px", color: A.muted, margin: 0 }}>
                 {data.step.tool?.title}・第 {data.attempt_number} 次作答・門檻 {data.step.pass_score ?? "—"} 分
                 {data.step.require_teacher_review && "・教授設定的強制審核點"}
                 {data.step.pass_mode === "teacher_review" && "・這一關要老師複核後才通過"}
                 {data.step.pass_mode === "complete" && "・這一關送出作答即通過"}
               </p>
               {data.tutor_action === "escalate" && (
-                <p style={{ marginTop: "10px", fontSize: "13px", color: "#fdba74", backgroundColor: "rgba(249,115,22,0.15)", padding: "8px 10px", borderRadius: "6px" }}>
+                <p style={{ marginTop: "10px", fontSize: "13px", color: A.warn, backgroundColor: A.warnSoft, padding: "8px 10px", borderRadius: "6px" }}>
                   這位學生多次未達標，AI 沒有評分，而是建議學生找老師討論。
                 </p>
               )}
-              <h3 style={{ fontSize: "13px", fontWeight: "bold", margin: "16px 0 6px 0" }}>學生作答</h3>
+              <h3 style={{ fontFamily: TITLE_FONT, fontSize: "13px", fontWeight: 700, margin: "16px 0 6px 0" }}>學生作答</h3>
               <p style={{ whiteSpace: "pre-wrap", fontSize: "14px", lineHeight: 1.7, backgroundColor: inset, padding: "12px", borderRadius: "8px", margin: 0 }}>{data.content}</p>
             </div>
 
             <div style={card}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <h3 style={{ fontSize: "15px", fontWeight: "bold", margin: 0 }}>AI 初評（原始紀錄，不會被修改）</h3>
+                <h3 style={{ fontFamily: TITLE_FONT, fontSize: "15px", fontWeight: 700, margin: 0 }}>AI 初評（原始紀錄，不會被修改）</h3>
                 <span style={{ fontSize: "13px" }}>
                   {ev.total_score == null ? "未評分" : `${ev.total_score} 分`}
                   {ev.confidence != null && (
-                    <span style={{ marginLeft: "8px", fontSize: "12px", color: ev.needs_teacher_review ? "#fbbf24" : "#94a3b8" }}>
+                    <span style={{ marginLeft: "8px", fontSize: "12px", color: ev.needs_teacher_review ? A.warn : A.muted }}>
                       信心值 {ev.confidence.toFixed(2)}
                       {ev.needs_teacher_review && "（偏低）"}
                     </span>
@@ -201,13 +199,13 @@ function ReviewDetail() {
               {ev.dimension_scores.map((d) => (
                 <div key={d.dimension} style={{ marginTop: "10px", fontSize: "13px", padding: "10px", backgroundColor: inset, borderRadius: "6px" }}>
                   <strong>{d.dimension}</strong>：{d.score} / {d.max_score}
-                  {d.reason && <div style={{ color: "#cbd5e1" }}>{d.reason}</div>}
-                  {d.evidence && <div style={{ fontSize: "12px", color: "#94a3b8", fontStyle: "italic" }}>引用：{d.evidence}</div>}
+                  {d.reason && <div style={{ color: A.ink2 }}>{d.reason}</div>}
+                  {d.evidence && <div style={{ fontSize: "12px", color: A.muted, fontStyle: "italic" }}>引用：{d.evidence}</div>}
                 </div>
               ))}
               {ev.feedback_text && <p style={{ fontSize: "13px", marginTop: "12px", whiteSpace: "pre-wrap" }}>{ev.feedback_text}</p>}
               {data.step.scoring === false && (
-                <p style={{ fontSize: "13px", marginTop: "12px", color: "#94a3b8" }}>這個機器人沒有評分規準，只給文字回饋、不評分。</p>
+                <p style={{ fontSize: "13px", marginTop: "12px", color: A.muted }}>這個機器人沒有評分規準，只給文字回饋、不評分。</p>
               )}
               {data.ai_feedback && <p style={{ fontSize: "13px", marginTop: "8px", whiteSpace: "pre-wrap" }}>{data.ai_feedback}</p>}
               {(ev.detected_errors ?? []).length > 0 && (
@@ -216,13 +214,13 @@ function ReviewDetail() {
                   {(ev.detected_errors ?? []).map((err) => (
                     <div key={err.code} style={{ marginTop: "4px" }}>
                       {err.label ?? err.code}
-                      {err.evidence && <span style={{ color: "#94a3b8" }}>（{err.evidence}）</span>}
+                      {err.evidence && <span style={{ color: A.muted }}>（{err.evidence}）</span>}
                     </div>
                   ))}
                 </div>
               )}
               {data.prompt_logs.length > 0 && (
-                <div style={{ marginTop: "12px", fontSize: "12px", color: "#cbd5e1" }}>
+                <div style={{ marginTop: "12px", fontSize: "12px", color: A.ink2 }}>
                   <strong>此次作答使用的提示</strong>
                   {data.prompt_logs.map((log) => (
                     <div key={log.id}>
@@ -232,17 +230,17 @@ function ReviewDetail() {
                   ))}
                 </div>
               )}
-              <details style={{ marginTop: "12px", fontSize: "12px", color: "#cbd5e1" }}>
-                <summary style={{ cursor: "pointer", fontWeight: "bold" }}>AI 當時參考的記憶</summary>
-                <p style={{ margin: "6px 0 0", color: "#94a3b8" }}>
+              <details style={{ marginTop: "12px", fontSize: "12px", color: A.ink2 }}>
+                <summary style={{ cursor: "pointer", fontWeight: 700 }}>AI 當時參考的記憶</summary>
+                <p style={{ margin: "6px 0 0", color: A.muted }}>
                   記憶只用在整體回饋與提示，不影響上面的構面分數。
                 </p>
                 {ev.memory_snapshot?.text ? (
-                  <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", margin: "6px 0 0", padding: "8px", borderRadius: "6px", backgroundColor: "rgba(255,255,255,0.04)", lineHeight: 1.6 }}>
+                  <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", margin: "6px 0 0", padding: "8px", borderRadius: "6px", backgroundColor: A.page, lineHeight: 1.6 }}>
                     {ev.memory_snapshot.text}
                   </pre>
                 ) : (
-                  <p style={{ margin: "6px 0 0", color: "#94a3b8" }}>
+                  <p style={{ margin: "6px 0 0", color: A.muted }}>
                     {ev.memory_snapshot ? "這次沒有可用的記憶（第一次作答，或老師關閉了這支機器人的記憶）。" : "這筆評分沒有保存記憶快照（功能上線前的評分）。"}
                   </p>
                 )}
@@ -251,7 +249,7 @@ function ReviewDetail() {
 
             {data.teacher_reviews.length > 0 && (
               <div style={card}>
-                <h3 style={{ fontSize: "14px", fontWeight: "bold", margin: "0 0 8px 0" }}>先前的教師判定</h3>
+                <h3 style={{ fontFamily: TITLE_FONT, fontSize: "14px", fontWeight: 700, margin: "0 0 8px 0" }}>先前的教師判定</h3>
                 {data.teacher_reviews.map((r) => (
                   <div key={r.id} style={{ fontSize: "13px", marginTop: "4px" }}>
                     {DECISIONS.find((d) => d.value === r.decision)?.label ?? r.decision}・{r.final_score ?? "—"} 分・{r.final_feedback}
@@ -263,7 +261,7 @@ function ReviewDetail() {
             {data.forward && <ForwardReview submissionId={data.submission_id} initial={data.forward} />}
 
             <form onSubmit={handleJudge} style={{ ...card, display: "flex", flexDirection: "column", gap: "12px" }}>
-              <h3 style={{ fontSize: "15px", fontWeight: "bold", margin: 0 }}>教師最終判定</h3>
+              <h3 style={{ fontFamily: TITLE_FONT, fontSize: "15px", fontWeight: 700, margin: 0 }}>教師最終判定</h3>
               <label style={{ fontSize: "13px", display: "flex", flexDirection: "column", gap: "4px" }}>
                 判定
                 <select value={decision} onChange={(e) => setDecision(e.target.value)} style={field}>
@@ -305,7 +303,7 @@ function ReviewDetail() {
               <button
                 type="submit"
                 disabled={saving}
-                style={{ padding: "10px", borderRadius: "8px", border: "none", backgroundColor: "#16a34a", color: "#fff", fontWeight: "bold", cursor: "pointer", opacity: saving ? 0.6 : 1 }}
+                style={{ padding: "10px", borderRadius: "8px", border: "none", backgroundColor: A.primary, color: A.onPrimary, fontWeight: 700, cursor: "pointer", opacity: saving ? 0.6 : 1 }}
               >
                 {saving ? "儲存中…" : "送出判定"}
               </button>

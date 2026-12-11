@@ -48,7 +48,8 @@ CONTENT_FIELDS = TOOL_CONTENT_FIELDS
 # 改了這些，舊的評分不會重算，要提醒老師
 RUBRIC_FIELDS = ("rubric_criteria", "scale_type")
 
-ScaleType = Literal["4_point", "5_point", "100_point", "pass_fail"]
+# 3～7 級量表（migration 032，老師 2026-11-30 要求）、0–100 分、達成／未達成
+ScaleType = Literal["3_point", "4_point", "5_point", "6_point", "7_point", "100_point", "pass_fail"]
 
 
 def _error(status_code: int, code: str, message: str) -> HTTPException:

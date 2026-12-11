@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS public.ai_tools (
     system_prompt TEXT NOT NULL,           -- 詳細系統指令
     teaching_strategy JSONB DEFAULT '{}'::jsonb, -- 教學策略 (引導時點、提示層級設定)
     rubric_criteria JSONB DEFAULT '[]'::jsonb,   -- Rubric 評分規準與構面（max_score 為配分/權重）
-    scale_type TEXT CHECK (scale_type IN ('4_point', '5_point', '100_point', 'pass_fail')) DEFAULT '4_point',
+    scale_type TEXT CONSTRAINT ai_tools_scale_type_check CHECK (scale_type IN ('3_point', '4_point', '5_point', '6_point', '7_point', '100_point', 'pass_fail')) DEFAULT '4_point',  -- 3～7 級：migration 032
     error_taxonomy JSONB DEFAULT '[]'::jsonb,    -- 錯誤分類定義
     max_cost_limit FLOAT DEFAULT 0.5,      -- 單次任務成本上限 ($)
     version INT NOT NULL DEFAULT 1,        -- 每次修改 + 1，每一版的內容存在 ai_tool_versions（migration 022）
@@ -180,7 +180,7 @@ CREATE TABLE IF NOT EXISTS public.module_steps (
     pass_forward_keys JSONB DEFAULT '[]'::jsonb,  -- 需傳給下一步的欄位 key
     is_active BOOLEAN NOT NULL DEFAULT true, -- false = 已停用：學生看不到、不能作答，作答保留（migration 010）
     pass_mode TEXT NOT NULL DEFAULT 'score' CHECK (pass_mode IN ('score', 'complete', 'teacher_review')), -- 怎麼算通過（migration 019）
-    step_type TEXT NOT NULL DEFAULT 'answer' CHECK (step_type IN ('answer', 'chat')), -- 作答關卡／聊天室（migration 020）
+    step_type TEXT NOT NULL DEFAULT 'chat' CHECK (step_type IN ('answer', 'chat')), -- 作答關卡／聊天室（migration 020）；030 起全部是聊天室的階段
     tool_version INT,                      -- NULL = 跟著機器人最新版；有值 = 停在這一版，內容查 ai_tool_versions（migration 024）
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
     UNIQUE(module_id, step_order)
@@ -360,9 +360,11 @@ CREATE TABLE IF NOT EXISTS public.export_logs (
 );
 
 -- 多機器人聊天室（migration 020）：聊天室裡可對話的機器人；評分機器人是 module_steps.tool_id
+-- 一個模組一個聊天室（migration 030）：step_id 有值 = 只在這個階段出場；module_id 有值 = 整個模組共用
 CREATE TABLE IF NOT EXISTS public.chat_room_bots (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    step_id UUID NOT NULL REFERENCES public.module_steps(id) ON DELETE CASCADE,
+    step_id UUID REFERENCES public.module_steps(id) ON DELETE CASCADE,
+    module_id UUID REFERENCES public.learning_modules(id) ON DELETE CASCADE,
     tool_id UUID NOT NULL REFERENCES public.ai_tools(id) ON DELETE RESTRICT,
     display_name TEXT NOT NULL,            -- 聊天室裡顯示的名字，學生用 @名字 指名
     when_to_use TEXT NOT NULL DEFAULT '',  -- 給調度員看：學生說什麼時該它出場
@@ -371,8 +373,13 @@ CREATE TABLE IF NOT EXISTS public.chat_room_bots (
     tool_version INT,                      -- NULL = 跟著機器人最新版；有值 = 停在這一版（migration 024）
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
     UNIQUE (step_id, tool_id),
-    UNIQUE (step_id, display_name)
+    UNIQUE (step_id, display_name),
+    CONSTRAINT chat_room_bots_scope_check CHECK ((step_id IS NULL) <> (module_id IS NULL))
 );
+CREATE UNIQUE INDEX IF NOT EXISTS chat_room_bots_module_tool_idx
+    ON public.chat_room_bots (module_id, tool_id) WHERE module_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS chat_room_bots_module_name_idx
+    ON public.chat_room_bots (module_id, display_name) WHERE module_id IS NOT NULL;
 
 -- 聊天室對話（migration 020）：誰說的、由哪個機器人回答、為什麼是它；只給 service_role
 CREATE TABLE IF NOT EXISTS public.chat_messages (
@@ -386,27 +393,37 @@ CREATE TABLE IF NOT EXISTS public.chat_messages (
     bot_name TEXT,
     content TEXT NOT NULL,
     routing JSONB,                          -- {"by": "mention" | "router" | "only_bot" | "evaluate", "reason": "..."}
+    attachment JSONB,                       -- 學生附檔 {"name", "type", "chars", "text"}，原始檔不保存（migration 031）
     attempt_id UUID REFERENCES public.step_attempts(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
 );
 CREATE INDEX IF NOT EXISTS chat_messages_thread_idx ON public.chat_messages (user_id, step_id, created_at);
+CREATE INDEX IF NOT EXISTS chat_messages_module_thread_idx ON public.chat_messages (user_id, module_id, created_at);  -- 030
 
 -- 學習助教的教材庫（migration 021，RAG）：老師的教材切段與向量；只給 service_role（pgvector 見檔案開頭）
+-- 機器人的參考檔（migration 031）：同兩張表，tool_id 有值；course_id 與 tool_id 剛好一個有值
 CREATE TABLE IF NOT EXISTS public.course_materials (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    course_id UUID NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,
+    course_id UUID REFERENCES public.courses(id) ON DELETE CASCADE,
+    tool_id UUID REFERENCES public.ai_tools(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     source_type TEXT NOT NULL DEFAULT 'text',   -- text：貼上或 .txt/.md；pdf/docx/pptx 由 #66 的上傳流程補上
     char_count INT NOT NULL DEFAULT 0,
     chunk_count INT NOT NULL DEFAULT 0,
     created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
-    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
+    created_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
+    visible_to_students BOOLEAN NOT NULL DEFAULT false,  -- 學生可以在課程頁「教材」看（migration 033）
+    content TEXT,                                        -- 教材全文，給學生看（033；之前的教材由切段拼回）
+    CONSTRAINT course_materials_owner_check CHECK ((course_id IS NULL) <> (tool_id IS NULL))
 );
+CREATE INDEX IF NOT EXISTS course_materials_tool_idx ON public.course_materials (tool_id);
+CREATE INDEX IF NOT EXISTS course_materials_course_visible_idx ON public.course_materials (course_id, visible_to_students);  -- 033
 
 CREATE TABLE IF NOT EXISTS public.material_chunks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     material_id UUID NOT NULL REFERENCES public.course_materials(id) ON DELETE CASCADE,
-    course_id UUID NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,  -- 冗餘一份，搜尋時直接過濾
+    course_id UUID REFERENCES public.courses(id) ON DELETE CASCADE,  -- 冗餘一份，搜尋時直接過濾
+    tool_id UUID REFERENCES public.ai_tools(id) ON DELETE CASCADE,   -- 機器人的參考檔（031）
     chunk_index INT NOT NULL,
     content TEXT NOT NULL,
     embedding vector(768) NOT NULL,
@@ -414,6 +431,7 @@ CREATE TABLE IF NOT EXISTS public.material_chunks (
 );
 
 CREATE INDEX IF NOT EXISTS material_chunks_course_idx ON public.material_chunks (course_id);
+CREATE INDEX IF NOT EXISTS material_chunks_tool_idx ON public.material_chunks (tool_id);
 
 -- 搜尋：只搜指定課程的教材（不跨課程），依餘弦相似度由高到低
 CREATE OR REPLACE FUNCTION public.match_material_chunks(
@@ -429,6 +447,24 @@ AS $$
     FROM public.material_chunks c
     JOIN public.course_materials m ON m.id = c.material_id
     WHERE c.course_id = ANY (p_course_ids)
+    ORDER BY c.embedding <=> p_query
+    LIMIT GREATEST(1, LEAST(p_match_count, 20));
+$$;
+
+-- 搜尋：只搜指定機器人的參考檔（migration 031）
+CREATE OR REPLACE FUNCTION public.match_tool_chunks(
+    p_tool_ids UUID[],
+    p_query vector(768),
+    p_match_count INT DEFAULT 5
+)
+RETURNS TABLE (chunk_id UUID, material_id UUID, title TEXT, chunk_index INT, content TEXT, similarity FLOAT)
+LANGUAGE sql STABLE
+SET search_path = public
+AS $$
+    SELECT c.id, c.material_id, m.title, c.chunk_index, c.content, 1 - (c.embedding <=> p_query) AS similarity
+    FROM public.material_chunks c
+    JOIN public.course_materials m ON m.id = c.material_id
+    WHERE c.tool_id = ANY (p_tool_ids)
     ORDER BY c.embedding <=> p_query
     LIMIT GREATEST(1, LEAST(p_match_count, 20));
 $$;

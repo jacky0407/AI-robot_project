@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { ApiError, apiFetch } from "@/utils/api";
+import { A, TITLE_FONT } from "../../../theme";
 import { PrivacyHint } from "@/components/PrivacyNotice";
 
 export type ForwardDetail = {
@@ -14,8 +15,8 @@ export type ForwardDetail = {
   edited_at: string | null;
 };
 
-const card: React.CSSProperties = { backgroundColor: "#1e293b", borderRadius: "12px", padding: "20px", border: "1px solid rgba(255,255,255,0.1)" };
-const area: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "8px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.2)", backgroundColor: "#0f172a", color: "#fff", fontSize: "13px", resize: "vertical" };
+const card: React.CSSProperties = { backgroundColor: A.card, borderRadius: "12px", padding: "20px", border: `1px solid ${A.line}` };
+const area: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "8px", borderRadius: "6px", border: `1px solid ${A.line}`, backgroundColor: A.input, color: A.ink, fontSize: "13px", resize: "vertical" };
 
 export default function ForwardReview({ submissionId, initial }: { submissionId: string; initial: ForwardDetail }) {
   const [detail, setDetail] = useState(initial);
@@ -46,8 +47,8 @@ export default function ForwardReview({ submissionId, initial }: { submissionId:
 
   return (
     <div style={card}>
-      <h3 style={{ fontSize: "15px", fontWeight: "bold", margin: "0 0 4px" }}>要傳給後面關卡的資料</h3>
-      <p style={{ fontSize: "12px", color: "#94a3b8", margin: "0 0 12px" }}>
+      <h3 style={{ fontFamily: TITLE_FONT, fontSize: "15px", fontWeight: 700, margin: "0 0 4px" }}>要傳給後面關卡的資料</h3>
+      <p style={{ fontSize: "12px", color: A.muted, margin: "0 0 12px" }}>
         {detail.extracted_at ? "學生通過時 AI 依欄位整理。" : "這次作答還沒有 AI 整理（還沒通過，或整理失敗），可以直接由老師填寫。"}
         老師填寫的內容優先，留空就沿用 AI 整理的。
       </p>
@@ -55,22 +56,22 @@ export default function ForwardReview({ submissionId, initial }: { submissionId:
       <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
         {detail.fields.map((f) => (
           <div key={f.key}>
-            <div style={{ fontSize: "13px", fontWeight: "bold" }}>
+            <div style={{ fontSize: "13px", fontWeight: 700 }}>
               {f.label}
-              {f.description && <span style={{ fontWeight: "normal", fontSize: "12px", color: "#94a3b8" }}>（{f.description}）</span>}
+              {f.description && <span style={{ fontWeight: "normal", fontSize: "12px", color: A.muted }}>（{f.description}）</span>}
             </div>
-            <div style={{ fontSize: "12px", color: "#cbd5e1", margin: "4px 0", whiteSpace: "pre-wrap" }}>
-              AI 整理：{f.ai_value || <span style={{ color: "#64748b" }}>（沒有）</span>}
+            <div style={{ fontSize: "12px", color: A.ink2, margin: "4px 0", whiteSpace: "pre-wrap" }}>
+              AI 整理：{f.ai_value || <span style={{ color: A.muted }}>（沒有）</span>}
             </div>
             <textarea rows={2} maxLength={600} placeholder="老師確認的版本（留空 = 沿用 AI 整理）" value={values[f.key] ?? ""} onChange={(e) => setValues({ ...values, [f.key]: e.target.value })} style={area} />
           </div>
         ))}
       </div>
       <div style={{ display: "flex", gap: "10px", alignItems: "center", marginTop: "12px" }}>
-        <button type="button" disabled={busy} onClick={save} style={{ padding: "8px 18px", border: "none", borderRadius: "6px", backgroundColor: "#2563eb", color: "#fff", fontSize: "13px", cursor: "pointer", opacity: busy ? 0.5 : 1 }}>
+        <button type="button" disabled={busy} onClick={save} style={{ padding: "8px 18px", border: "none", borderRadius: "6px", backgroundColor: A.primary, color: A.onPrimary, fontSize: "13px", cursor: "pointer", opacity: busy ? 0.5 : 1 }}>
           儲存老師確認的版本
         </button>
-        {notice && <span style={{ fontSize: "12px", color: notice.ok ? "#86efac" : "#fca5a5" }}>{notice.text}</span>}
+        {notice && <span style={{ fontSize: "12px", color: notice.ok ? A.primary : A.bad }}>{notice.text}</span>}
       </div>
     </div>
   );

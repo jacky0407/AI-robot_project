@@ -2,10 +2,10 @@
 
 // 個資提醒（需求說明書 PRI-001、#91）：註冊、第一次使用、自由輸入文字、上傳檔案前都要顯示
 // 提醒文字集中在這裡，各頁面用同一套說法。
-// 顏色用 var(--t-*) 並附深色預設值：作答區套用介面風格時跟著換，其他頁面維持現在的深色。
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
+import { A, BODY_FONT, TITLE_FONT } from "@/app/theme";
 
 // 不可以輸入的資料（PRI-002 自動偵測的種類也在這裡面）
 export const PRIVACY_ITEMS = [
@@ -19,25 +19,26 @@ export const PRIVACY_ITEMS = [
 // 一行版：放在文字輸入框旁邊
 export const PRIVACY_HINT = "請用化名，不要輸入真實姓名、身分證字號、電話、地址、生日等可以認出個人的資料。";
 
+// 顏色一律取自方案 A（app/theme.ts），深淺色跟著整站切換（#64）
 const C = {
-  text: "var(--t-text, #f8fafc)",
-  text2: "var(--t-text-2, #cbd5e1)",
-  muted: "var(--t-text-muted, #94a3b8)",
-  warn: "var(--t-warning, #fbbf24)",
-  warnSoft: "var(--t-warning-soft, rgba(245,158,11,0.12))",
-  warnBorder: "var(--t-warning-border, rgba(245,158,11,0.4))",
-  surface: "var(--t-surface, #1e293b)",
-  border: "var(--t-border, rgba(255,255,255,0.12))",
-  primary: "var(--t-primary, #2563eb)",
-  onPrimary: "var(--t-on-primary, #ffffff)",
-  overlay: "var(--t-overlay, rgba(2,6,23,0.75))",
+  text: A.ink,
+  text2: A.ink2,
+  muted: A.muted,
+  warn: A.warn,
+  warnSoft: A.warnSoft,
+  warnBorder: A.warnLine,
+  surface: A.card,
+  border: A.line,
+  primary: A.primary,
+  onPrimary: A.onPrimary,
+  overlay: A.overlay,
 };
 
 // 完整清單：註冊頁、第一次使用的說明視窗
 export function PrivacyNoticeBox({ audience = "student" }: { audience?: "student" | "staff" }) {
   return (
     <div style={{ padding: "12px 14px", borderRadius: "10px", backgroundColor: C.warnSoft, border: `1px solid ${C.warnBorder}`, fontSize: "13px", lineHeight: 1.7, color: C.text2 }}>
-      <div style={{ fontWeight: "bold", color: C.warn, marginBottom: "4px" }}>請勿輸入或上傳可以認出個人的資料</div>
+      <div style={{ fontWeight: 700, color: C.warn, marginBottom: "4px" }}>請勿輸入或上傳可以認出個人的資料</div>
       <ul style={{ margin: 0, paddingLeft: "20px", listStyle: "disc" }}>
         {PRIVACY_ITEMS.map((t) => (
           <li key={t}>{t}</li>
@@ -55,13 +56,13 @@ export function PrivacyNoticeBox({ audience = "student" }: { audience?: "student
   );
 }
 
-// 一行提醒：放在作答框、聊天輸入框、回饋文字框旁邊
+// 一行提醒：放在作答框、聊天輸入框、回饋文字框旁邊（用 span＋block，可以放進 label 和輸入框下方的小字）
 export function PrivacyHint({ style }: { style?: React.CSSProperties }) {
   return (
-    <p style={{ margin: 0, fontSize: "12px", lineHeight: 1.6, color: C.warn, ...style }}>
+    <span style={{ display: "block", margin: 0, fontSize: "12px", lineHeight: 1.6, color: C.warn, ...style }}>
       <b>個資提醒：</b>
       {PRIVACY_HINT}
-    </p>
+    </span>
   );
 }
 
@@ -69,7 +70,7 @@ export function PrivacyHint({ style }: { style?: React.CSSProperties }) {
 export function UploadPrivacyCheck({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontSize: "12px", lineHeight: 1.6, color: C.text2, cursor: "pointer" }}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: "3px" }} />
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: "3px", accentColor: A.primary }} />
       <span>
         我確認要上傳的檔案已移除真實個案的姓名、身分證字號、電話、地址、生日、機構名稱與照片等個資。
         <span style={{ color: C.muted }}>（檔案裡的文字會被學習助教引用給學生看）</span>
@@ -122,8 +123,8 @@ export function FirstUsePrivacyDialog({ scope }: { scope: "student" | "staff" })
       aria-labelledby="privacy-first-use-title"
       style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: "16px", backgroundColor: C.overlay }}
     >
-      <div style={{ width: "100%", maxWidth: "480px", maxHeight: "90vh", overflowY: "auto", padding: "22px", borderRadius: "16px", backgroundColor: C.surface, border: `1px solid ${C.border}`, color: C.text, fontFamily: "sans-serif" }}>
-        <h2 id="privacy-first-use-title" style={{ fontSize: "17px", fontWeight: "bold", margin: "0 0 6px" }}>
+      <div style={{ width: "100%", maxWidth: "480px", maxHeight: "90vh", overflowY: "auto", padding: "22px", borderRadius: "10px", backgroundColor: C.surface, border: `1px solid ${C.border}`, color: C.text, fontFamily: BODY_FONT }}>
+        <h2 id="privacy-first-use-title" style={{ fontSize: "18px", fontWeight: 700, margin: "0 0 6px", fontFamily: TITLE_FONT }}>
           開始之前：保護個案與自己的隱私
         </h2>
         <p style={{ margin: "0 0 12px", fontSize: "13px", lineHeight: 1.7, color: C.text2 }}>
@@ -136,7 +137,7 @@ export function FirstUsePrivacyDialog({ scope }: { scope: "student" | "staff" })
           type="button"
           autoFocus
           onClick={acknowledge}
-          style={{ marginTop: "16px", width: "100%", padding: "11px", borderRadius: "10px", border: "none", backgroundColor: C.primary, color: C.onPrimary, fontSize: "14px", fontWeight: "bold", cursor: "pointer" }}
+          style={{ marginTop: "16px", width: "100%", padding: "11px", borderRadius: "8px", border: "none", backgroundColor: C.primary, color: C.onPrimary, fontSize: "14px", fontWeight: 700, cursor: "pointer" }}
         >
           我了解，開始使用
         </button>

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
+import { A } from "../theme";
 
 export default function SignOutButton() {
   const router = useRouter();
@@ -15,7 +16,7 @@ export default function SignOutButton() {
   return (
     <button
       onClick={handleSignOut}
-      style={{ padding: "6px 12px", fontSize: "12px", borderRadius: "6px", border: "1px solid rgba(255,255,255,0.2)", background: "none", color: "#cbd5e1", cursor: "pointer" }}
+      style={{ height: "34px", padding: "0 12px", fontSize: "13px", borderRadius: "8px", border: `1px solid ${A.line}`, backgroundColor: A.card, color: A.ink, cursor: "pointer" }}
     >
       登出
     </button>
