@@ -1651,26 +1651,48 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 
 ---
 
-### `GET /api/review/dashboard`
+### `GET /api/review/dashboard?course_id=`
 **權限**：HOST, ASSISTANT
 
-教師儀表板摘要資料。
+> ✅ 2026-12 已實作（#93，`backend/api/dashboard.py`）。和原始規格的差異：要帶 `course_id`（一次看一門課）；
+> 每一塊都是物件（數字＋前幾筆），前端可以直接列出；`ai_service_status` 改由 `/api/usage` 提供；
+> 常見錯誤用 `ai_evaluations.detected_errors` 的錯誤代碼統計，沒有 AI 產生的「建議」。
 
-**Response 200：**
+老師首頁儀表板摘要（只讀，不呼叫 AI）。只算這門課 active 的學生，老師或助教自己試做的作答不列入。
+
+| 欄位 | 說明 |
+|------|------|
+| `pending_reviews` | 待複核：和 `GET /api/review/pending` 同一套規則。`count`、`escalated`、`low_confidence`、`awaiting_teacher`、`items`（前 5 筆，需要優先處理的在前） |
+| `low_confidence` | 其中 AI 自評信心不足的：`count`、`items`（前 5 筆） |
+| `incomplete_tasks` | 已發布模組裡必修關卡還沒全部通過：`count`（學生×模組）、`students`（幾位）、`by_module[{module_id,title,incomplete,student_total}]` |
+| `recent_completions` | 最近通過的 5 次作答：`submission_id, student_name, step_title, attempt_number, passed_at` |
+| `common_errors` | 前 5 個錯誤代碼：`code, label, count, students, rate`（rate = 有這個錯誤的作答 ÷ 有 AI 評分的作答；同一次作答重複標記只算一次） |
+| `pending_requests` | 待審核：`course_joins`（這門課的加入申請）、`module_requests`（自主探索的模組申請，不分課程；還沒跑 migration 025 時為 null） |
+| `ai_usage` | 本月（台灣時間）這門課的 AI 費用：`month_cost_usd`、`budget`（同 `budget_status`，沒設預算為 null）；還沒跑 migration 028 時整個為 null |
+| `problem_reports`、`suspected_pii` | 還沒有資料來源，固定回 `{"available": false}`：問題回報要等 #91；個資在送出前就擋下，不會存進資料庫 |
+
+**Response 200（節錄）：**
 ```json
 {
   "data": {
-    "pending_reviews": 12,
-    "incomplete_tasks": 8,
-    "recent_completions": 5,
+    "course": { "id": "…", "title": "學前 IEP 課程" },
+    "student_count": 24,
+    "pending_reviews": { "count": 12, "escalated": 1, "low_confidence": 3, "awaiting_teacher": 2, "items": [] },
+    "low_confidence": { "count": 3, "items": [] },
+    "incomplete_tasks": { "count": 8, "students": 6, "by_module": [] },
+    "recent_completions": [],
     "common_errors": [
-      { "dimension": "去標籤化用語", "error_rate": 0.68, "suggestion": "建議重講優勢本位語言..." }
+      { "code": "goal_vague", "label": "目標不具體", "count": 9, "students": 7, "rate": 0.31 }
     ],
-    "monthly_ai_cost_usd": 2.34,
-    "ai_service_status": "normal"
+    "pending_requests": { "course_joins": 2, "module_requests": 1 },
+    "ai_usage": { "month_cost_usd": 2.34, "budget": null },
+    "problem_reports": { "available": false },
+    "suspected_pii": { "available": false }
   }
 }
 ```
+
+**錯誤**：403（學生）、404 `COURSE_NOT_FOUND`、422（沒帶 `course_id`）
 
 ---
 
