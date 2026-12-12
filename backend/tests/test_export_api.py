@@ -131,6 +131,23 @@ class TestResearch:
         assert any("[已遮罩]" in t for t in texts)
         assert not any("0912" in t or "mom@example.com" in t for t in texts)
 
+    def test_hint_texts_only_with_content_and_masked(self):
+        """#119：AI 依老師指令產生的提示文字要匯出得到；可能引用作答，研究用要遮罩"""
+        db = make_db()
+        db.rows("step_attempts")[0]["prompt_logs"] = [
+            {"hint_level": 2, "hint_content": "你提到電話 0912-345-678，想想情境在哪裡？"},
+            {"hint_level": 1, "hint_content": "小明在哪個情境下做了這件事？"},
+            {"hint_level": 3, "hint_content": "  "},
+        ]
+        assert "hint_texts" not in rows_of(post("research", db))[0]
+
+        rows = rows_of(post("research", db, include_content=True))
+        hinted = [r["hint_texts"] for r in rows if r["hint_texts"]]
+        assert hinted == ["1: 小明在哪個情境下做了這件事？\n2: 你提到電話 [已遮罩]，想想情境在哪裡？"]
+
+        rows = rows_of(post("teaching", db, include_content=True))
+        assert any("0912-345-678" in r["hint_texts"] for r in rows)   # 教學用原文
+
     def test_module_and_date_filters(self):
         rows = rows_of(post("research", make_db(), module_id=MOD, date_from="2026-11-08"))
         assert len(rows) == 1 and rows[0]["attempt_number"] == "2"

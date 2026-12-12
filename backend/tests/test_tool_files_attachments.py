@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 import main
 from api import chat, export
 from api import materials as materials_api
-from core import materials
+from core import files, materials
 from core.ai.agents.chat_agents import ATTACHMENT_MESSAGE_CHARS, MESSAGE_CHARS
 from core.auth import CurrentUser, get_current_user
 from core.chat_room import public_message, to_turns, transcript_for_evaluation
@@ -103,6 +103,7 @@ def call(db, user, method, path, **kw):
     main.app.dependency_overrides[get_current_user] = lambda: user
     client = TestClient(main.app, raise_server_exceptions=False)
     with patch.object(materials_api, "get_supabase", return_value=db), \
+         patch.object(files, "get_supabase", return_value=db), \
          patch.object(materials, "embed_texts", AsyncMock(side_effect=fake_vectors)):
         res = client.request(method, path, **kw)
     main.app.dependency_overrides[get_current_user] = lambda: STUDENT
@@ -173,6 +174,7 @@ def send_file(db, filename, data, content="", *, reply="收到"):
     client = TestClient(main.app)
     reply_mock = AsyncMock(return_value=reply)
     with patch.object(chat, "get_supabase", return_value=db), \
+         patch.object(files, "get_supabase", return_value=db), \
          patch.object(chat.chat_bot_agent, "reply", reply_mock), \
          patch.object(chat.router_agent, "route", AsyncMock(side_effect=lambda q, t, bots: (bots[0], "測試"))):
         res = client.post(f"/api/chat/sessions/{SESSION}/steps/{STEP}/attachments",

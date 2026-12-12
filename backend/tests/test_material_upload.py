@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 import main
 from api import materials as materials_api
-from core import materials
+from core import files, materials
 from core.auth import CurrentUser, get_current_user
 from core.file_text import FileTextError, detect_type, extract_text
 from tests.inmemory_db import InMemoryDB
@@ -148,7 +148,8 @@ def professor():
 def upload(db, filename, data, title=""):
     client = TestClient(main.app, raise_server_exceptions=False)
     vectors = AsyncMock(side_effect=lambda texts, **kw: [[0.1] * 768 for _ in texts])
-    with patch.object(materials_api, "get_supabase", return_value=db), patch.object(materials, "embed_texts", vectors):
+    with patch.object(materials_api, "get_supabase", return_value=db), patch.object(files, "get_supabase", return_value=db), \
+         patch.object(materials, "embed_texts", vectors):
         return client.post(
             f"/api/courses/{COURSE}/materials/upload",
             files={"file": (filename, data, "application/octet-stream")},
