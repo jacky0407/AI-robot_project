@@ -1092,10 +1092,47 @@
 
 ---
 
-### `POST /api/tools/:tool_id/preview`
-**權限**：HOST
+### `POST /api/teacher/tools/preview`（#92）
+**權限**：教師端（owner / assistant）
 
-以「測試學生」身份試用工具，結果不計入正式紀錄。
+以「測試學生」身分用**還沒儲存**的機器人設定試作答。回 SSE，事件和學生送出作答（`POST /api/practice/sessions/:session_id/submit`）同一套，前端可以共用解析。
+**不寫任何作答紀錄**（`step_attempts`、`ai_evaluations`、`prompt_logs`）、不扣次數、不建立 Session，所以不會出現在學習監控、複核與匯出。AI 用量照樣記在 `ai_usage_logs`（`access_mode = "preview"`，不算進課程月預算）。
+
+**Request Body：**
+```json
+{
+  "tool": {
+    "tool_id": "編輯既有機器人時帶上（選填）",
+    "title": "觀察紀錄教練",
+    "system_prompt": "…",
+    "role_instruction": "…",
+    "rubric_criteria": [{"dimension": "客觀描述", "max_score": 50, "description": "…"}],
+    "scale_type": "4_point",
+    "teaching_strategy": {"hints": [ … ]},
+    "error_taxonomy": [ … ]
+  },
+  "content": "測試學生的作答",
+  "pass_score": 75,
+  "pass_mode": "score",
+  "request_hint": false,
+  "history": [
+    {"total_score": 40, "dimension_scores": [ … ]},
+    {"hint_level": 1}
+  ]
+}
+```
+- `tool` 的欄位和建立機器人相同，但都可以先空著；`system_prompt` 空白時用預設的評分助理指令
+- `history`：前幾次預覽的結果（舊到新，最多 20 筆），把每次 `preview_done.record` 原樣放進來，用來模擬第幾次作答、已用幾則提示、上次分數（決定要評分、給提示還是建議找老師）
+- 沒有評分規準 → 只給 `feedback_complete` 文字回饋
+- `score_start` 多 `preview: true`、`attempt_number`；最後一定有 `preview_done: {record: {total_score, dimension_scores, hint_level}}`
+- 個資 → `400 PII_DETECTED`；評分規準名稱重複 → `422`；AI 失敗 → `error` 事件（仍有 `preview_done`）
+
+### `POST /api/teacher/tools/preview/chat`（#92）
+**權限**：教師端（owner / assistant）
+
+用還沒儲存的系統指令預覽對話機器人回一則訊息。Body：`{tool, message, history: [{role: "student" | "bot", content}]}`（最多 40 則）。
+回 `{"data": {"reply", "bot_name"}}`。不寫 `chat_messages`、不扣次數；只預覽這一支機器人（不經調度員、不查課程教材）。
+個資 → `400 PII_DETECTED`；AI 失敗 → `502 PREVIEW_FAILED`。
 
 ---
 
