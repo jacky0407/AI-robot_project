@@ -11,7 +11,7 @@ import { A, TITLE_FONT } from "../../../theme";
 
 type PendingItem = {
   submission_id: string;
-  student: { user_id: string; full_name: string };
+  student: { user_id: string; full_name: string; is_staff?: boolean };
   step_title: string;
   tool_name: string;
   attempt_number: number;
@@ -83,7 +83,7 @@ export default function ReviewTab({ courseId, onCount }: { courseId: string; onC
         {items?.map((item) => (
           <div key={item.submission_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", padding: "12px", borderRadius: "8px", backgroundColor: A.page }}>
             <div style={{ minWidth: 0 }}>
-              <b style={{ fontSize: "14px" }}>{item.student.full_name || "（未填姓名）"}</b>
+              <b style={{ fontSize: "14px" }}>{item.student.full_name || "（未填姓名）"}{item.student.is_staff ? "（老師試做）" : ""}</b>
               <span style={{ fontSize: "12px", color: A.muted, marginLeft: "10px" }}>
                 {item.step_title}・第 {item.attempt_number} 次・{timeAgo(item.submitted_at)}
               </span>

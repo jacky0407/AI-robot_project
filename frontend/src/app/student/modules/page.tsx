@@ -20,6 +20,7 @@ import ForwardedPanel from "./ForwardedPanel";
 const MAX_ANSWER_CHARS = 8000;
 type Step = {
   id: string;
+  is_active: boolean;
   module_id: string;
   step_order: number;
   step_title: string;
@@ -199,12 +200,13 @@ function StudentWorkspace() {
         setStatusByStep(latest);
       };
 
-      const MODULE_SELECT = "id, title, description, module_steps(id, module_id, step_order, step_title, pass_score, ai_tools(title, target_competency))";
+      // 教師的權限讀得到未發布的模組與停用的關卡，這裡濾掉，看到的才和學生一樣（#118）
+      const MODULE_SELECT = "id, title, description, module_steps(id, is_active, module_id, step_order, step_title, pass_score, ai_tools(title, target_competency))";
       const toModule = (m: { id: string; title: string; description: string | null; module_steps: unknown }): Module => ({
         id: m.id,
         title: m.title,
         description: m.description,
-        steps: [...((m.module_steps as Step[]) ?? [])].sort((a, b) => a.step_order - b.step_order),
+        steps: ((m.module_steps as Step[]) ?? []).filter((s) => s.is_active).sort((a, b) => a.step_order - b.step_order),
       });
 
       if (courseId && !initialStepId) {
@@ -217,12 +219,12 @@ function StudentWorkspace() {
         // 從課程進來：只顯示老師指派給這門課、且已發布的模組（GET /api/courses/{id}/modules）
         try {
           const [assigned, mine] = await Promise.all([
-            apiFetch<{ data: { module_id: string }[] }>(`/api/courses/${encodeURIComponent(courseId)}/modules`),
+            apiFetch<{ data: { module_id: string; is_published: boolean }[] }>(`/api/courses/${encodeURIComponent(courseId)}/modules`),
             apiFetch<{ data: { course_id: string; course_name: string | null }[] }>("/api/courses/mine"),
           ]);
           setCourseName(mine.data.find((c) => c.course_id === courseId)?.course_name ?? "");
 
-          const ids = assigned.data.map((a) => a.module_id);
+          const ids = assigned.data.filter((a) => a.is_published).map((a) => a.module_id);
           if (ids.length === 0) {
             setErrorMsg("這門課程目前還沒有指派訓練模組，請等老師安排後再回來。");
           } else {
