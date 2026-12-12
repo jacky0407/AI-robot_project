@@ -214,6 +214,18 @@ def list_course_files(db, course_id: str) -> list[dict]:
         raise
 
 
+def files_by_material(db, *, tool_id: str) -> dict[str, dict]:
+    """這支機器人的參考檔對應的原始檔（material_id → 檔案列）；還沒跑 034 或讀不到時回空的，不擋清單"""
+    try:
+        rows = (db.table("stored_files").select(FILE_FIELDS).eq("tool_id", tool_id)
+                .eq("purpose", "tool_reference").execute().data or [])
+    except Exception as e:  # noqa: BLE001
+        if not files_migration_missing(e):
+            logger.warning(f"讀取參考檔的原始檔失敗：{e}")
+        return {}
+    return {r["material_id"]: r for r in rows if r.get("material_id")}
+
+
 def open_to_students(file: dict) -> bool:
     """
     學生可不可以下載這份教材檔：老師開了「學生可下載」，而且對應的教材沒有被收回。

@@ -262,6 +262,13 @@ def transcript_for_evaluation(rows: list[dict], limit: int = TRANSCRIPT_CHARS) -
     return "\n".join(reversed(kept))
 
 
+def _public_attachment(att: dict) -> dict:
+    out = {k: att.get(k) for k in ("name", "type", "chars")}
+    if att.get("file_id"):
+        out["file_id"] = att["file_id"]
+    return out
+
+
 def public_message(row: dict) -> dict:
     """回給前端的訊息（不含內部欄位）"""
     routing = row.get("routing") or {}
@@ -279,7 +286,7 @@ def public_message(row: dict) -> dict:
         "sources": routing.get("sources") or [],
         "attempt_id": row.get("attempt_id"),
         "step_id": row.get("step_id"),
-        # 學生附檔：只回檔名、格式、字數（內容不回給前端）
-        "attachment": {k: att.get(k) for k in ("name", "type", "chars")} if (att := attachment_of(row)) else None,
+        # 學生附檔：只回檔名、格式、字數（內容不回給前端）；有保存原始檔的多 file_id，用 GET /api/files/:id/download 下載
+        "attachment": _public_attachment(att) if (att := attachment_of(row)) else None,
         "created_at": row.get("created_at"),
     }

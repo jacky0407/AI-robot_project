@@ -3,12 +3,14 @@
 
   GET    /api/courses/{course_id}/materials                         教材清單
   POST   /api/courses/{course_id}/materials                         新增（貼上文字）
-  POST   /api/courses/{course_id}/materials/upload                  上傳檔案（pdf、docx、pptx、txt、md，#66）
+  POST   /api/courses/{course_id}/materials/upload                  上傳檔案（pdf、docx、pptx、txt、md，#66；保存原始檔，#112）
   GET    /api/courses/{course_id}/materials/{material_id}/chunks    看切段結果
   PATCH  /api/courses/{course_id}/materials/{material_id}           改「學生可不可以看」（migration 033）
   DELETE /api/courses/{course_id}/materials/{material_id}           刪除（切段一起刪）
 
   新增與上傳都要帶 visible_to_students（老師上傳時要確認學生可不可以看，沒選就不收）。
+  上傳另外可以選 for_bot（給機器人參考，預設是）與 downloadable（學生可下載原始檔，預設否），至少選一個；
+  只給下載、不給機器人的檔不取向量、不進教材清單，在 GET /api/courses/{course_id}/files 看得到。
 
 學生在課程頁看老師核准的教材（migration 033）— 課程 active 成員或教師
 
@@ -17,7 +19,7 @@
 
 機器人的參考檔（#112，migration 031）— 看：教師端；新增、刪除：機器人建立者或教授（同 api/teacher.can_edit_tool）
 
-  GET    /api/teacher/tools/{tool_id}/materials                     參考檔清單
+  GET    /api/teacher/tools/{tool_id}/materials                     參考檔清單（上傳的附 file：原始檔，可下載）
   POST   /api/teacher/tools/{tool_id}/materials                     新增（貼上文字）
   POST   /api/teacher/tools/{tool_id}/materials/upload              上傳檔案
   GET    /api/teacher/tools/{tool_id}/materials/{material_id}/chunks
@@ -25,11 +27,13 @@
 
   只有這支機器人回答與評分時會查（api/chat.py）；不會給學習助教，也不跨機器人。
 
-上傳的檔案只取出文字（core/file_text.py），原始檔不保存；取出的文字走同一個 add_material()。
-新增時先過個資檢查（core/privacy.py），有個資整份不存、請老師修改。
+上傳的檔案取出文字（core/file_text.py）走同一個 add_material()，原始檔存進 Storage（core/files.py，migration 034）。
+新增時先過個資檢查（core/privacy.py，檔名也要過），有個資整份不存、請老師修改。
+原始檔存不成功時，剛新增的教材也刪掉，不留下「有文字、沒有原始檔」的半份。
 """
 
 import logging
+from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
@@ -41,6 +45,7 @@ from core.ai_usage import UsageContext, track_usage
 from core.auth import CurrentUser, get_current_user, require_staff
 from core.chat_room import migration_missing
 from core.file_text import MAX_FILE_BYTES, FileTextError, extract_text
+from core import files
 from core.files import purge_storage
 from core.materials import MAX_MATERIAL_CHARS, MaterialError, add_material, material_full_text
 from database.client import get_supabase
@@ -80,7 +85,7 @@ def _migration_required(migration: str = "021_course_materials.sql") -> HTTPExce
 
 
 def _course_or_404(db, course_id: str) -> dict:
-    res = db.table("courses").select("id").eq("id", course_id).limit(1).execute()
+    res = db.table("courses").select("id, is_archived").eq("id", course_id).limit(1).execute()
     if not res.data:
         raise _error(status.HTTP_404_NOT_FOUND, "COURSE_NOT_FOUND", "找不到這門課程")
     return res.data[0]
@@ -124,32 +129,99 @@ async def upload_material(
     course_id: UUID,
     file: UploadFile = File(...),
     title: str = Form(default="", max_length=100),
-    visible_to_students: bool = Form(...),
+    visible_to_students: Optional[bool] = Form(default=None),
+    for_bot: bool = Form(default=True),
+    downloadable: bool = Form(default=False),
     user: CurrentUser = Depends(require_staff),
 ):
     """
-    上傳 pdf、docx、pptx、txt、md：取出文字 → 個資檢查 → 切段 → 向量。
-    只依檔案內容判斷格式；原始檔不保存（教材庫只需要文字，學生看的也是取出的文字）。
-    visible_to_students 必填：老師要確認學生可不可以在課程頁看這份教材。
+    上傳 pdf、docx、pptx、txt、md：取出文字 → 個資檢查（檔名與內容）→ 保存原始檔（#112）。
+      for_bot = true      另外切段、算向量，學習助教會參考（和以前一樣）；這時 visible_to_students 必填
+      downloadable = true 這門課的學生可以下載原始檔（給機器人的教材還要 visible_to_students 才下載得到）
+    只依檔案內容判斷格式。
     """
     db = get_supabase()
     course_id = str(course_id)
-    _course_or_404(db, course_id)
+    course = _course_or_404(db, course_id)
+    if not for_bot and not downloadable:
+        raise _error(status.HTTP_400_BAD_REQUEST, "NO_USE_SELECTED", "請至少勾選「給機器人參考」或「學生可下載」其中一項")
+    if for_bot and visible_to_students is None:
+        # 和以前沒帶 visible_to_students 一樣回 422：老師要確認學生可不可以在課程頁看
+        raise _error(status.HTTP_422_UNPROCESSABLE_ENTITY, "VISIBILITY_REQUIRED", "請選擇學生可不可以在課程頁看這份教材")
+    if course.get("is_archived"):
+        raise _error(status.HTTP_403_FORBIDDEN, "COURSE_ARCHIVED", "課程已封存，不能再上傳教材")
 
-    name, text, source_type = await _read_upload(file, title)
-    return await _save(db, course_id, name, text, user, source_type, visible_to_students=visible_to_students)
+    upload = await _read_upload(file, title)
+    if not for_bot:
+        stored = await _store_file(None, purpose="course_material", filename=upload.filename, data=upload.data,
+                                   text=upload.text, uploaded_by=user.id, course_id=course_id, downloadable=True)
+        return {"data": {"file": files.public_file(stored)}, "message": "已上傳，這門課的學生可以下載這個檔案"}
+
+    _check_file(upload)  # 先檢查檔名與格式，避免算完向量才被擋
+    result = await _save(db, course_id, upload.title, upload.text, user, upload.source_type,
+                         visible_to_students=visible_to_students)
+    material_id = result["data"]["id"]
+    stored = await _store_file(material_id, purpose="course_material", filename=upload.filename, data=upload.data,
+                               text=upload.text, uploaded_by=user.id, course_id=course_id, material_id=material_id,
+                               for_bot=True, downloadable=downloadable)
+    result["data"]["file"] = files.public_file(stored)
+    if downloadable and not visible_to_students:
+        result["message"] = "已上傳；這份教材目前是「學生不能看」，學生要等你打開才能下載"
+    return result
 
 
-async def _read_upload(file: UploadFile, title: str) -> tuple[str, str, str]:
-    """讀上傳的檔案並取出文字；回傳 (名稱, 文字, 格式)"""
+class _Upload:
+    """讀好的上傳檔：原本的檔名與內容（存原始檔用）、取出的文字、教材名稱"""
+
+    def __init__(self, filename: str, data: bytes, text: str, source_type: str, title: str):
+        self.filename, self.data, self.text, self.source_type, self.title = filename, data, text, source_type, title
+
+
+async def _read_upload(file: UploadFile, title: str) -> _Upload:
+    """讀上傳的檔案並取出文字"""
     data = await file.read(MAX_FILE_BYTES + 1)
-    filename = file.filename or ""
+    filename = (file.filename or "").strip()
     try:
         text, source_type = await run_in_threadpool(extract_text, filename, data)
     except FileTextError as e:
         raise _error(status.HTTP_400_BAD_REQUEST, e.code, e.message)
     name = title.strip() or filename.rsplit(".", 1)[0].strip() or "未命名教材"
-    return name[:100], text, source_type
+    return _Upload(filename, data, text, source_type, name[:100])
+
+
+def _file_error(e: files.StoredFileError) -> HTTPException:
+    return _error(e.status_code, e.code, e.message, **e.detail)
+
+
+def _check_file(upload: _Upload) -> None:
+    """存原始檔前的檢查（不寫入）。讀不到文字的檔交給 add_material() 回 EMPTY_MATERIAL，和以前一樣"""
+    if not upload.text.strip():
+        return
+    try:
+        files.check_upload(upload.filename, upload.data, upload.text)
+    except files.StoredFileError as e:
+        raise _file_error(e)
+
+
+async def _store_file(material_id: Optional[str], **kwargs) -> dict:
+    """存原始檔；失敗時把剛新增的教材（material_id）也刪掉，再回錯誤"""
+    try:
+        return await files.store_upload(**kwargs)
+    except files.StoredFileError as e:
+        if material_id:
+            _discard_material(material_id)
+        raise _file_error(e)
+    except Exception:
+        if material_id:
+            _discard_material(material_id)
+        raise
+
+
+def _discard_material(material_id: str) -> None:
+    try:
+        get_supabase().table("course_materials").delete().eq("id", material_id).execute()  # 切段跟著刪（ON DELETE CASCADE）
+    except Exception:  # noqa: BLE001
+        logger.exception("原始檔沒存成功，刪除剛新增的教材也失敗，請手動刪除（material_id=%s）", material_id)
 
 
 async def _save(db, course_id: str | None, title: str, text: str, user: CurrentUser, source_type: str,
@@ -293,7 +365,9 @@ async def list_tool_materials(tool_id: UUID, user: CurrentUser = Depends(require
     _tool_or_404(db, tool_id)
     res = _run_tool(lambda: db.table("course_materials").select(TOOL_MATERIAL_FIELDS).eq("tool_id", tool_id)
                     .order("created_at", desc=True).execute())
-    return {"data": res.data or []}
+    originals = files.files_by_material(db, tool_id=tool_id)
+    return {"data": [{**m, "file": files.public_file(originals[m["id"]]) if m["id"] in originals else None}
+                     for m in res.data or []]}
 
 
 @tool_router.post("/{tool_id}/materials", status_code=status.HTTP_201_CREATED)
@@ -311,12 +385,19 @@ async def upload_tool_material(
     title: str = Form(default="", max_length=100),
     user: CurrentUser = Depends(require_staff),
 ):
-    """上傳 pdf、docx、pptx、txt、md 給這支機器人當參考：取出文字 → 個資檢查 → 切段 → 向量；原始檔不保存"""
+    """上傳 pdf、docx、pptx、txt、md 給這支機器人當參考：取出文字 → 個資檢查 → 切段 → 向量 → 保存原始檔（教師端可下載）"""
     db = get_supabase()
     tool_id = str(tool_id)
     _require_tool_editor(db, user, tool_id)
-    name, text, source_type = await _read_upload(file, title)
-    return await _save(db, None, name, text, user, source_type, tool_id=tool_id)
+    upload = await _read_upload(file, title)
+    _check_file(upload)
+    result = await _save(db, None, upload.title, upload.text, user, upload.source_type, tool_id=tool_id)
+    material_id = result["data"]["id"]
+    stored = await _store_file(material_id, purpose="tool_reference", filename=upload.filename, data=upload.data,
+                               text=upload.text, uploaded_by=user.id, tool_id=tool_id, material_id=material_id,
+                               for_bot=True)
+    result["data"]["file"] = files.public_file(stored)
+    return result
 
 
 @tool_router.get("/{tool_id}/materials/{material_id}/chunks")

@@ -108,7 +108,7 @@
 | `sources` | 學習助教引用的教材段落 | `教材名・第 N 段`，以 `;` 分隔 | 沒有引用時空白 | `routing.sources` |
 | `evaluation_attempt_number` | 評分結果對應的作答是第幾次 | 整數 | 不是評分結果時空白 | `chat_messages.attempt_id` 對到 `step_attempts.attempt_number`；可以和「作答」資料集用 學生＋關卡＋次數 對起來 |
 | `message_chars` | 訊息字數 | 整數 | 0 | `content` 的字元數 |
-| `attachment_name` | 學生這則訊息附的檔名 | 文字 | 沒有附檔時空白 | `chat_messages.attachment.name`（#112，migration 031）；原始檔不保存 |
+| `attachment_name` | 學生這則訊息附的檔名 | 文字 | 沒有附檔時空白 | `chat_messages.attachment.name`（#112，migration 031）；原始檔存在 Storage（034），`attachment.file_id` 對應 `stored_files.id`，不匯出 |
 | `attachment_chars` | 附檔取出的文字字數 | 整數 | 沒有附檔時空白 | `attachment.chars`；檔案內容不匯出（已過個資檢查，但仍屬學生作品） |
 | `message_text` | 訊息內容（勾選「含作答內容」才有這欄） | 文字 | — | 研究用：個資片段換成 `[已遮罩]`；教學用：原文 |
 
