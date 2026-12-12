@@ -278,7 +278,7 @@
 - 原因必填（恢復除外，2–500 字）；去識別化要輸入「去識別化」、永久刪除要輸入對方的 Email（不分大小寫）確認
 - 不能停用：Supabase Auth 也封鎖登入（`ban_duration`）；封鎖失敗就回 502，帳號狀態不變
 - 去識別化：`full_name` 換成匿名研究編號（`research_consents.anonymous_research_id`），`email` 換成 `<編號>@deidentified.invalid`，
-  Supabase Auth 的 Email 一起換掉；刪掉自備的 Gemini 金鑰；操作紀錄**不寫**原本的姓名與 Email
+  Supabase Auth 的 Email 一起換掉；刪掉自備的 Gemini 金鑰與聊天室附的檔（#112）；操作紀錄**不寫**原本的姓名與 Email
 - 永久刪除 = 這個人的帳號與**他自己的**資料（作答、評分、選課、同意書、聊天…）全部刪除；要保留研究資料請改用去識別化。
   老師帳號被刪除時，他寫過的教師判定保留（`teacher_reviews.teacher_id` 改成 `ON DELETE SET NULL`）
 - 不能對自己操作（`CANNOT_MANAGE_SELF`）；最後一位使用中的教授不能被停用或刪除（`LAST_OWNER`）
@@ -751,6 +751,7 @@
 | `permission.approve` / `permission.reject` | 自主探索申請的核准、拒絕、撤銷 | 學生、模組或機器人、期限與次數 |
 | `member.update` | 課程成員核准、拒絕、移出 | 學生、狀態從什麼到什麼 |
 | `invite_code.delete` | 刪除邀請碼（含移出學生） | 移出幾位學生 |
+| `course.delete_files` | 封存課程時刪除檔案 | 刪了幾個 |
 
 規則：
 - 紀錄**只能新增**：沒有修改或刪除的 API，資料庫觸發器也擋掉 UPDATE / DELETE / TRUNCATE
@@ -1396,7 +1397,7 @@ data: {"overall_coherent": false, "passed_checks": 2, "failed_checks": 1, "stren
 
 ### 學生附檔、機器人的參考檔（#112，migration 031）
 
-先做「不用保存原始檔」的部分：檔案只取出文字（`core/file_text.py`：pdf、docx、pptx、txt、md，20 MB、300 頁內），**原始檔不保存**，所以還不能下載（Storage 與下載見 #112）。
+先做「不用保存原始檔」的部分：檔案只取出文字（`core/file_text.py`：pdf、docx、pptx、txt、md，20 MB、300 頁內），**原始檔不保存**，所以還不能下載。保存與下載的共用功能已經做好（下面「原始檔的保存與下載」），等這兩個上傳 API 接上。
 
 #### 學生附檔：`POST /api/chat/sessions/:session_id/steps/:step_id/attachments`（SSE）
 multipart：`file`（必填）、`content`（選填，同一則的文字，最多 2000 字）。回應的事件與 `.../messages` 相同。
@@ -1419,6 +1420,47 @@ multipart：`file`（必填）、`content`（選填，同一則的文字，最�
 - 新增、刪除限機器人建立者或教授（`403 PERMISSION_DENIED`）；個資 `400 PII_DETECTED`；還沒跑 031 `503 MIGRATION_REQUIRED`
 - 用法：這支機器人在聊天室**回答**前用學生的訊息（或附檔開頭）搜尋自己的參考檔，相關的段落放進 prompt、`routing.sources` 標出引用；當**評分機器人**時用這個階段最近的對話搜尋，段落放進評分的 system prompt。沒有參考檔的機器人不會多花向量費用
 - 和課程教材（五之二）分開：課程教材給學習助教查；參考檔只給這支機器人
+
+### 原始檔的保存與下載（#112，migration 034）
+
+原始檔放在 Supabase Storage 的私有 bucket `uploads`，前端拿不到路徑；下載一律先問後端，後端檢查權限後給 5 分鐘有效的連結。
+
+| 權限 | 方法與路徑 | 說明 |
+|---|---|---|
+| 登入者 | `GET /api/files/:file_id/download` | `{url, filename, expires_in}`；前端直接打開 `url` 就會下載（檔名是原本的檔名） |
+| 課程成員、教師端 | `GET /api/courses/:course_id/files` | 這門課的教材檔（新的在前）；學生只看得到可以下載的。不是成員 `403 NOT_COURSE_MEMBER` |
+| 教師端 | `PATCH /api/files/:file_id` | `{downloadable}`：開放或收回學生下載；只限課程教材（`400 NOT_COURSE_MATERIAL`） |
+| 教師端 | `DELETE /api/files/:file_id` | 只刪原始檔，取出的文字保留。參考檔限機器人建立者或教授（`403`）；學生附的檔不能單獨刪（`400 STUDENT_FILE`） |
+
+檔案欄位：`{id, purpose, material_id, filename, file_type, size_bytes, char_count, for_bot, downloadable, created_at}`。
+
+**誰可以下載**（不行的一律 `404 FILE_NOT_FOUND`，不透露檔案存不存在）：
+
+| `purpose` | 學生 | 教師端 |
+|---|---|---|
+| `course_material` 課程教材 | 這門課的 active 成員，而且 `downloadable = true`；有對應教材（`material_id`）時，教材的 `visible_to_students` 也要是 `true` | 可以 |
+| `tool_reference` 機器人的參考檔 | 不行 | 可以 |
+| `chat_attachment` 學生附檔 | 只有本人 | 可以 |
+
+**什麼時候會刪**：刪教材、參考檔、機器人、模組、關卡、帳號時一起刪。**課程封存時，這門課的教材原始檔與學生附的檔都會刪除，取消封存也無法復原**（取出的文字與聊天紀錄保留）；自主探索附的檔不屬於任何課程，不受影響。帳號去識別化時刪掉學生附的檔，聊天紀錄裡的附檔名稱換成「學生附檔」（失敗回 `502 FILE_CLEANUP_FAILED`，去識別化不執行）。
+
+**後端怎麼接**（上傳 API 取出文字之後）：
+
+```python
+from core.files import StoredFileError, check_upload, store_upload
+
+check_upload(filename, data, text)          # 選用：先檢查、不寫入；聊天室放在扣次數之前
+file = await store_upload(                  # 檢查 → Storage → stored_files；失敗拋 StoredFileError（status_code, code, message, detail）
+    purpose="chat_attachment", filename=filename, data=data, text=text, uploaded_by=user.id,
+    user_id=user.id, module_id=module_id, step_id=step_id,
+    course_id=course_id,                    # 課程模式一定要給，封存時才刪得到；自主探索給 None
+)
+# 把 file["id"] 記進 chat_messages.attachment 的 file_id，前端用它呼叫下載
+```
+課程教材：`purpose="course_material"`、`course_id`、`material_id`（`add_material()` 的結果；只給下載的檔不用）、`for_bot`、`downloadable`。
+參考檔：`purpose="tool_reference"`、`tool_id`、`material_id`、`for_bot=True`。
+
+存檔的錯誤：`400 PII_DETECTED`（檔名或內容）／`EMPTY_TEXT`／`EMPTY_FILE`／`FILE_TOO_LARGE`／`UNSUPPORTED_FILE`、`403 COURSE_ARCHIVED`、`502 STORAGE_FAILED`、`503 MIGRATION_REQUIRED`。
 
 ### `GET /api/chat/steps/:step_id`
 （單一關卡的舊畫面用）不是聊天室的關卡回 `{"data": {"chat": false}}`。聊天室回 `chat`、`bots[]`（`tool_id`, `name`, `when_to_use`；只列已發布的）、

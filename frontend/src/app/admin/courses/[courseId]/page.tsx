@@ -96,7 +96,7 @@ function CourseDetail() {
 
   const updateCourse = async (changes: Partial<Pick<Course, "require_approval" | "is_archived">>) => {
     if (!course) return;
-    if (changes.is_archived && !confirm(`確定要封存「${course.title}」嗎？封存後學生無法再用邀請碼加入，也不能再作答。`)) return;
+    if (changes.is_archived && !confirm(`確定要封存「${course.title}」嗎？封存後學生無法再用邀請碼加入，也不能再作答。\n\n⚠️ 這門課的教材原始檔、學生上傳的檔案會一併刪除，取消封存也無法復原（教材文字與聊天紀錄會保留）。`)) return;
     setBusy(true);
     try {
       await apiFetch(`/api/courses/${encodeURIComponent(course.id)}`, { method: "PATCH", body: JSON.stringify(changes) });

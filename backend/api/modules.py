@@ -27,6 +27,7 @@ from postgrest.exceptions import APIError
 from pydantic import BaseModel, ConfigDict, Field
 
 from core.audit import record
+from core.files import purge_storage
 from core.auth import CurrentUser, require_staff
 from core.templates import copy_title, module_content, pick_title
 from core.templates import create_module as create_module_from_content
@@ -357,6 +358,7 @@ async def delete_module(module_id: UUID, user: CurrentUser = Depends(require_sta
 
     assigned = db.table("course_modules").select("course_id").eq("module_id", module_id).execute().data or []
     db.table("learning_modules").delete().eq("id", module_id).execute()
+    purge_storage(db)  # 學生在這個模組附的檔已連帶刪除，這裡刪 Storage 的檔（034）
     message = "已刪除模組" + (f"，並取消 {len(assigned)} 門課程的指派" if assigned else "")
     record(db, user, "module.delete", target_type="module", target_id=module_id,
            detail={"title": module.get("title"), "unassigned_courses": [a["course_id"] for a in assigned]})
@@ -526,6 +528,7 @@ async def delete_step(module_id: UUID, step_id: UUID, user: CurrentUser = Depend
         )
 
     db.table("module_steps").delete().eq("id", step_id).execute()
+    purge_storage(db)
     _compact_order(db, module_id)
     record(db, user, "step.delete", target_type="step", target_id=step_id,
            detail={"module_id": module_id, "step_title": step.get("step_title"), "tool_id": step.get("tool_id")})
