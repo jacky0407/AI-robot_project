@@ -27,6 +27,7 @@ app.add_middleware(
 # 掛載路由
 from api.privacy import router as privacy_router
 from api.review import router as review_router
+from api.dashboard import router as dashboard_router
 from api.courses import router as courses_router
 from api.tool_requests import router as tool_requests_router
 from api.course_modules import router as course_modules_router
@@ -54,6 +55,7 @@ app.include_router(course_modules_router)
 app.include_router(modules_router)
 app.include_router(privacy_router)
 app.include_router(review_router)
+app.include_router(dashboard_router)
 app.include_router(teacher.router)
 app.include_router(admin_router)
 app.include_router(me_router)
