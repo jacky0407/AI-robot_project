@@ -14,8 +14,10 @@
 機器人回覆時看得到整個模組最近的對話（跨階段接續）；送出評分只評目前這個階段的對話。
 
 #112（migration 031）：
-  - 學生附檔：pdf、docx、pptx、txt、md，取出文字 → 個資檢查（命中 400，不存、不扣次數）→ 存在訊息的 attachment；
-    原始檔不保存。回答的機器人讀得到內容，送出評分時算進這個階段的對話。附檔的訊息照樣扣一次。
+  - 學生附檔：pdf、docx、pptx、txt、md，取出文字 → 個資檢查（檔名與內容，命中 400，不存、不扣次數）→ 存在訊息的 attachment；
+    回答的機器人讀得到內容，送出評分時算進這個階段的對話。附檔的訊息照樣扣一次。
+    原始檔存進 Storage（core/files.py，migration 034），attachment.file_id 記檔案 id，本人與教師端可以下載；
+    原始檔存不成功就不送出這則、退回次數。
   - 機器人的參考檔：老師放在某支機器人的檔（api/materials.py），這支機器人回答與評分前用學生的訊息搜尋。
 
 分層提示（方案 C，2026-12-01 決定）：老師在機器人的 teaching_strategy 寫第 1、2、3… 層提示，
@@ -57,6 +59,7 @@ from core.ai.rubric_formatter import normalize_rubric
 from core.tool_lock import apply_locked_version
 from core.auth import CurrentUser, get_current_user, require_staff
 from core.ai.agents.chat_agents import ATTACHMENT_MESSAGE_CHARS, MESSAGE_CHARS
+from core import files
 from core.file_text import MAX_FILE_BYTES, FileTextError, extract_text
 from core.chat_room import (
     ATTACHMENT_TURN_CHARS,
@@ -114,8 +117,8 @@ class ChatMessageRequest(BaseModel):
     evaluate: bool = False
 
 
-def _error(status_code: int, code: str, message: str) -> HTTPException:
-    return HTTPException(status_code=status_code, detail={"code": code, "message": message})
+def _error(status_code: int, code: str, message: str, **extra) -> HTTPException:
+    return HTTPException(status_code=status_code, detail={"code": code, "message": message, **extra})
 
 
 def _load_chat_step(db, step_id: str) -> dict:
@@ -300,8 +303,8 @@ async def send_attachment(
     user: CurrentUser = Depends(get_current_user),
 ):
     """
-    學生附檔傳訊息（#112）：取出文字 → 個資檢查 → 和訊息一起交給機器人。
-    取文字失敗、太長、含個資都回 400，不存、不扣次數；原始檔不保存。
+    學生附檔傳訊息（#112）：取出文字 → 個資檢查 → 保存原始檔 → 和訊息一起交給機器人。
+    取文字失敗、太長、檔名或內容含個資都回 400，不存、不扣次數。
     """
     data = await file.read(MAX_FILE_BYTES + 1)
     filename = (file.filename or "").strip() or "未命名檔案"
@@ -321,12 +324,25 @@ async def send_attachment(
             "message": f"檔案內容{pii.warning_message}",
             "detected_types": pii.detected_types,
         })
+    try:
+        files.check_upload(filename, data, text)  # 檔名也要過個資檢查；不寫入，放在扣次數之前
+    except files.StoredFileError as e:
+        raise _error(e.status_code, e.code, e.message, **e.detail)
     attachment = {"name": filename[:200], "type": file_type, "chars": len(text), "text": text}
-    return await _handle_message(session_id, step_id, content.strip(), False, user, attachment=attachment)
+    return await _handle_message(session_id, step_id, content.strip(), False, user, attachment=attachment,
+                                 upload=(filename, data))
+
+
+def _discard_file(db, file_id: str) -> None:
+    """訊息沒存成功：剛存的原始檔也刪掉，不留下沒有訊息對應的檔"""
+    try:
+        files.delete_file(db, file_id)
+    except Exception:  # noqa: BLE001
+        logger.exception("訊息沒存成功，刪除剛存的附檔也失敗（file_id=%s）", file_id)
 
 
 async def _handle_message(session_id: str, step_id: str, content: str, evaluate: bool, user: CurrentUser,
-                          *, attachment: dict | None = None):
+                          *, attachment: dict | None = None, upload: tuple[str, bytes] | None = None):
     session_id = parse_session_id(session_id)
     if not content and not evaluate and not attachment:
         raise _error(400, "EMPTY_MESSAGE", "請先輸入訊息")
@@ -373,6 +389,20 @@ async def _handle_message(session_id: str, step_id: str, content: str, evaluate:
     student_key = practice._student_api_key(db, user, access)
     usage = practice._usage_context(db, user, access, course_id, step, student_key)
 
+    # 學生附檔的原始檔（034）：扣完次數才存，存不成功就退回次數、不送出
+    stored_file = None
+    if attachment and upload and module_id:
+        try:
+            stored_file = await files.store_upload(
+                purpose="chat_attachment", filename=upload[0], data=upload[1], text=attachment["text"],
+                uploaded_by=user.id, user_id=user.id, module_id=module_id, step_id=step_id, course_id=course_id,
+            )
+        except files.StoredFileError as e:
+            if quota:
+                refund_quota(db, access)
+            raise _error(e.status_code, e.code, e.message, **e.detail)
+        attachment = {**attachment, "file_id": stored_file["id"]}
+
     student_row = None
     if content or attachment:
         row = {
@@ -385,6 +415,8 @@ async def _handle_message(session_id: str, step_id: str, content: str, evaluate:
         try:
             student_row = save_message(db, row)
         except Exception as e:  # noqa: BLE001
+            if stored_file:
+                _discard_file(db, stored_file["id"])
             if attachment and ("attachment" in str(e) or migration_missing(e)):
                 if quota:
                     refund_quota(db, access)
