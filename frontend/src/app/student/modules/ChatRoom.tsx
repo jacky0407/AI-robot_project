@@ -9,7 +9,9 @@
 // - GPT 式排版：訊息直接排在頁面上（不是框在固定高度的盒子裡），輸入框固定在視窗底部中間；
 //   按下送出就清空輸入框，送不出去（個資、次數、連線）時把內容放回來
 // - 樣式：方案 A「溫暖專業」（docs/UI_STYLE.md）：學生訊息主色底、機器人訊息直接排文字、評分用注意色；標題用明體
-// 後端：GET /api/chat/steps/{step_id}、POST /api/chat/sessions/{session_id}/steps/{step_id}/messages（SSE）
+// - 分層提示（方案 C）：沒過時後端自動附上「自動給」的那層；學生按「我需要提示」拿下一層（不扣次數）
+// 後端：GET /api/chat/steps/{step_id}、POST /api/chat/sessions/{session_id}/steps/{step_id}/messages（SSE）、
+//       POST /api/chat/sessions/{session_id}/steps/{step_id}/hint
 
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, streamSSE } from "@/utils/api";
@@ -27,7 +29,11 @@ export type ChatRoomInfo = {
   messages?: ChatMessage[];
   // 這個階段沒有對話機器人：評分機器人陪學生對話（#108）
   evaluator_chats?: boolean;
+  // 「我需要提示」：available = 現在可以要；total = 老師寫了幾層（null = 由 AI 產生）
+  hints?: HintStatus;
 };
+
+export type HintStatus = { available: boolean; used: number; total: number | null; needs_attempt?: boolean };
 
 // 模組聊天室的階段（GET /api/chat/modules/{module_id} 的 stages）
 export type ChatStage = {
@@ -50,6 +56,8 @@ export type ChatMessage = {
   step_id?: string | null;
   // 學生附檔（#112）：只有檔名、格式、字數；原始檔不保存
   attachment?: { name: string; type?: string; chars?: number } | null;
+  // 分層提示（routed_by = hint）
+  hint?: { level: number | null; trigger: string | null; source: string | null } | null;
 };
 
 const MAX_CHARS = 2000;
@@ -64,6 +72,8 @@ const ROUTED_LABEL: Record<string, string> = {
   router: "系統依內容挑選",
   only_bot: "",
   evaluate: "評分",
+  hint: "提示",
+  escalate: "建議",
 };
 
 export async function loadChatRoom(stepId: string): Promise<ChatRoomInfo | null> {
@@ -100,6 +110,7 @@ export default function ChatRoom({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string>("");
   const [warning, setWarning] = useState("");
+  const [hints, setHints] = useState<HintStatus | undefined>(room.hints);
   const endRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
 
@@ -158,6 +169,8 @@ export default function ChatRoom({
             else setItems((prev) => [...prev, { kind: "msg", message }]);
           } else if (event === "error") {
             setWarning(String(data.message ?? "回覆失敗，請稍後再試"));
+          } else if (event === "hint_status") {
+            setHints(data as unknown as HintStatus);
           }
           if (EVALUATION_EVENTS.has(event) || (evaluating && event === "error")) {
             if (!evalAdded) {
@@ -183,6 +196,25 @@ export default function ChatRoom({
       if (evalAdded) updateEval((it) => ({ ...it, streaming: false }));
       setBusy("");
       onFinished(evaluating);
+    }
+  };
+
+  // 學生按「我需要提示」：給下一層（不扣每日次數）
+  const requestHint = async () => {
+    setBusy("找提示中…");
+    setWarning("");
+    try {
+      const res = await apiFetch<{ data: { hint: unknown; message: ChatMessage | string; status: HintStatus } }>(
+        `/api/chat/sessions/${sessionId}/steps/${room.step_id}/hint`,
+        { method: "POST" }
+      );
+      setHints(res.data.status);
+      if (typeof res.data.message === "string") setWarning(res.data.message);
+      else setItems((prev) => [...prev, { kind: "msg", message: res.data.message as ChatMessage }]);
+    } catch (err) {
+      setWarning(err instanceof ApiError ? (err.status === 401 ? "登入已過期，請重新登入。" : err.message) : "連不到後端，請稍後再試。");
+    } finally {
+      setBusy("");
     }
   };
 
@@ -223,6 +255,7 @@ export default function ChatRoom({
         }
         const m = it.message;
         const isEval = m.routed_by === "evaluate";
+        const isHint = m.routed_by === "hint";
         return (
           <div key={m.id ?? `m-${i}`} style={{ display: "contents" }}>
             {divider}
@@ -237,7 +270,11 @@ export default function ChatRoom({
                 {m.content}
               </StudentTurn>
             ) : (
-              <BotTurn name={m.bot_name ?? "機器人"} note={m.routed_by ? ROUTED_LABEL[m.routed_by] || undefined : undefined} tone={isEval ? "warning" : "primary"}>
+              <BotTurn
+                name={m.bot_name ?? "機器人"}
+                note={isHint && m.hint?.level ? `提示・第 ${m.hint.level} 層` : m.routed_by ? ROUTED_LABEL[m.routed_by] || undefined : undefined}
+                tone={isEval ? "warning" : "primary"}
+              >
                 <div
                   style={{
                     fontSize: "15px",
@@ -246,6 +283,7 @@ export default function ChatRoom({
                     wordBreak: "break-word",
                     color: A.ink,
                     ...(isEval ? { padding: "10px 14px", borderRadius: "6px", backgroundColor: A.warnSoft, borderLeft: `3px solid ${A.warn}` } : {}),
+                    ...(isHint ? { padding: "10px 14px", borderRadius: "6px", backgroundColor: A.primarySoft, borderLeft: `3px solid ${A.primary}` } : {}),
                   }}
                 >
                   {m.content}
@@ -299,7 +337,27 @@ export default function ChatRoom({
         }
         extraActions={
           room.evaluator ? (
-            // 方案 A：一個畫面只有一個主要按鈕（送出）；送出評分是次要按鈕
+            <>
+            {hints && (
+              <button
+                type="button"
+                disabled={blocked || !hints.available}
+                onClick={requestHint}
+                title={
+                  hints.needs_attempt
+                    ? "先送出評分一次，才能拿提示"
+                    : hints.available
+                      ? hints.total
+                        ? `老師準備了 ${hints.total} 層提示，已用 ${hints.used} 層`
+                        : `已用 ${hints.used} 則提示`
+                      : "這個階段的提示都給完了"
+                }
+                style={secondaryBtn(blocked || !hints.available)}
+              >
+                我需要提示
+              </button>
+            )}
+            {/* 方案 A：一個畫面只有一個主要按鈕（送出）；送出評分是次要按鈕 */}
             <button
               type="button"
               disabled={blocked || !hasStageMessages}
@@ -320,12 +378,28 @@ export default function ChatRoom({
             >
               送出評分
             </button>
+            </>
           ) : undefined
         }
         footnote={footnote ?? `${text.length} / ${MAX_CHARS}・每則訊息扣一次今日次數`}
       />
     </>
   );
+}
+
+function secondaryBtn(disabled: boolean): React.CSSProperties {
+  return {
+    minHeight: "40px",
+    padding: "0 14px",
+    borderRadius: "8px",
+    border: `1px solid ${A.line}`,
+    backgroundColor: A.card,
+    color: disabled ? A.faint : A.primary,
+    fontSize: "13px",
+    fontWeight: 500,
+    cursor: disabled ? "not-allowed" : "pointer",
+    whiteSpace: "nowrap",
+  };
 }
 
 // 階段分隔線：「階段 2：現況描述」＋（新階段剛開始時）評分機器人的開場說明

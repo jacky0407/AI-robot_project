@@ -272,6 +272,9 @@ def public_message(row: dict) -> dict:
         "tool_id": row.get("tool_id"),
         "content": row.get("content"),
         "routed_by": routing.get("by"),
+        # 分層提示（routing.by = hint）：第幾層、自動給還是學生要的、老師寫的還是 AI 產生的
+        "hint": {"level": routing.get("hint_level"), "trigger": routing.get("hint_trigger"),
+                 "source": routing.get("hint_source")} if routing.get("by") == "hint" else None,
         # 學習助教引用的教材段落（例如「IEP 撰寫指引・第 2 段」）
         "sources": routing.get("sources") or [],
         "attempt_id": row.get("attempt_id"),

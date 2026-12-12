@@ -6,6 +6,7 @@
   GET  /api/chat/steps/{step_id}                                  單一關卡的聊天室資訊與對話（舊畫面用）
   POST /api/chat/sessions/{session_id}/steps/{step_id}/messages   傳一則訊息到某個階段（SSE）
   POST /api/chat/sessions/{session_id}/steps/{step_id}/attachments 附檔傳訊息（multipart：file＋content，SSE；#112）
+  POST /api/chat/sessions/{session_id}/steps/{step_id}/hint        學生按「我需要提示」（JSON）
 教師端：
   GET  /api/chat/modules/{module_id}/users/{user_id}              某位學生在整個模組的對話（標出每則屬於哪個階段）
 
@@ -16,6 +17,15 @@
   - 學生附檔：pdf、docx、pptx、txt、md，取出文字 → 個資檢查（命中 400，不存、不扣次數）→ 存在訊息的 attachment；
     原始檔不保存。回答的機器人讀得到內容，送出評分時算進這個階段的對話。附檔的訊息照樣扣一次。
   - 機器人的參考檔：老師放在某支機器人的檔（api/materials.py），這支機器人回答與評分前用學生的訊息搜尋。
+
+分層提示（方案 C，2026-12-01 決定）：老師在機器人的 teaching_strategy 寫第 1、2、3… 層提示，
+每層設定「沒過時自動給」（score_below_threshold）或「學生要了才給」（student_request），依序給（core/ai/hint_engine.py）：
+  - 送出評分沒過（分數模式、revision_required）→ 下一層若是「自動給」就附在評分結果後面；
+    分數低於 60% 且這個階段已經沒過 3 次以上 → 改成建議找老師（tutor_action = escalate），不給提示
+  - 學生按「我需要提示」→ 給下一層（不論哪種觸發）；要先送出評分一次才能要（提示要扣著評分結果）
+  - 老師沒寫提示時，依評分最弱的構面由 AI 產生（最多 MAX_GENERATED_HINTS 層）
+  - 每則提示寫進 prompt_logs（AI 初評那一筆作答），也存成一則聊天訊息（routing.by = hint）
+  - 要提示不扣每日次數（AI 費用照樣記進用量與預算）
 
 每則學生訊息：
   1. 個資偵測（命中 400，不存、不扣次數、不呼叫 LLM）
@@ -85,6 +95,7 @@ from core.step_forward import extract_and_save
 from core.practice_session import ensure_session, parse_session_id
 from core.privacy import detect_pii
 from core.step_unlock import check_step_unlocked, module_progress
+from core.ai.hint_engine import TRIGGER_AUTO, parse_teaching_strategy
 from database.client import get_supabase
 
 logger = logging.getLogger(__name__)
@@ -244,6 +255,8 @@ async def get_module_chat_room(module_id: str, step_id: str | None = None, user:
             "pass_mode": effective_pass_mode(step, scoring),
             "scoring": scoring,
             "quota": quota_status(access),
+            # 「我需要提示」按鈕（方案 C）
+            "hints": hint_status(db, user.id, step),
         },
     }}
 
@@ -527,9 +540,9 @@ async def _evaluate(db, user, step, evaluator, rows, session_id) -> AsyncGenerat
         "attempt_id": attempt_id, "attempt_number": attempt_number, "pass_mode": pass_mode, "scoring": scoring,
     })
 
+    rubric, final = None, None
     if scoring:
         rubric = normalize_rubric(tool.get("rubric_criteria"), pass_score, tool.get("scale_type"))
-        final = None
         async for chunk in practice.tutor_agent._evaluator.evaluate_stream(transcript, rubric, system_prompt):
             yield practice._sse_event(chunk["type"], chunk["data"])
             if chunk["type"] == "score_complete":
@@ -576,3 +589,181 @@ async def _evaluate(db, user, step, evaluator, rows, session_id) -> AsyncGenerat
     })
     yield practice._sse_event("bot_reply", {"message": public_message(row)})
     refresh_learner_profile(db, user.id, step.get("module_id"), attempt_id)
+
+    # 沒過：下一層「自動給」的提示附在後面，或連續低分時建議找老師（方案 C）
+    if scoring and new_status == "revision_required":
+        async for event in _after_failed_evaluation(db, user, step, evaluator, attempt_id, transcript, final,
+                                                    rubric, session_id):
+            yield event
+
+
+# ──────────────────────────────────────────
+# 分層提示（方案 C）
+# ──────────────────────────────────────────
+
+# 老師沒寫提示時，AI 依評分產生的提示最多幾層（避免學生一直按、一直花費用）
+MAX_GENERATED_HINTS = 3
+# 分數低於這個百分比、且這個階段已經沒過 ESCALATE_AFTER 次以上 → 建議找老師
+ESCALATE_BELOW_PERCENT = 60
+ESCALATE_AFTER = 3
+
+
+def _step_attempts(db, user_id: str, step_id: str) -> list[dict]:
+    rows = (
+        db.table("step_attempts").select("id, attempt_number, status, user_input_content, ai_evaluations(dimension_scores)")
+        .eq("user_id", user_id).eq("step_id", step_id).execute()
+    ).data or []
+    return sorted(rows, key=lambda a: a.get("attempt_number") or 0)
+
+
+def _hints_used(db, attempts: list[dict]) -> int:
+    """這個階段累計給過幾則提示（所有作答的 prompt_logs）"""
+    ids = [a["id"] for a in attempts if a.get("id")]
+    if not ids:
+        return 0
+    return len(db.table("prompt_logs").select("id").in_("attempt_id", ids).execute().data or [])
+
+
+def hint_status(db, user_id: str, step: dict) -> dict:
+    """
+    聊天室要不要顯示「我需要提示」：
+      available：可以再要一則（要先送出評分一次；提示還沒用完）
+      used / total：已給幾則、老師寫了幾層（沒寫時 total = None，由 AI 產生，最多 MAX_GENERATED_HINTS）
+    """
+    tool = step.get("ai_tools") or {}
+    plan = parse_teaching_strategy(tool.get("teaching_strategy"))
+    try:
+        attempts = _step_attempts(db, user_id, step["id"])
+        used = _hints_used(db, attempts)
+    except Exception as e:  # noqa: BLE001 - 查不到就不顯示按鈕，不擋聊天室
+        logger.warning(f"讀取提示狀態失敗：{e}")
+        return {"available": False, "used": 0, "total": plan.total_levels or None}
+    limit = plan.total_levels or MAX_GENERATED_HINTS
+    scoring = has_rubric(tool.get("rubric_criteria"))
+    return {
+        "available": bool(attempts) and used < limit and (plan.total_levels > 0 or scoring),
+        "used": used,
+        "total": plan.total_levels or None,
+        "needs_attempt": not attempts,
+    }
+
+
+def _dimension_scores(attempt: dict | None) -> list[dict]:
+    evaluation = (attempt or {}).get("ai_evaluations") or []
+    if isinstance(evaluation, dict):
+        evaluation = [evaluation]
+    first = evaluation[0] if evaluation and isinstance(evaluation[0], dict) else {}
+    return first.get("dimension_scores") or []
+
+
+def _save_hint(db, user, step, evaluator, attempt_id: str, hint, session_id) -> dict:
+    """提示寫進 prompt_logs（研究用）並存成一則聊天訊息"""
+    db.table("prompt_logs").insert({
+        "attempt_id": attempt_id,
+        "hint_level": hint.level,
+        "hint_content": hint.content,
+        "hint_trigger": hint.trigger,
+        "hint_source": hint.source,
+    }).execute()
+    content = f"💡 提示（第 {hint.level} 層）：{hint.content}"
+    if hint.warn_copy:
+        content += f"\n（{hint.to_event_data().get('warning')}）"
+    return save_message(db, {
+        "user_id": user.id, "module_id": step.get("module_id"), "step_id": step["id"],
+        "session_id": session_id, "role": "bot", "tool_id": evaluator.tool_id if evaluator else None,
+        "bot_name": evaluator.name if evaluator else "提示",
+        "content": content, "attempt_id": attempt_id,
+        "routing": {"by": "hint", "reason": "學生要求提示" if hint.trigger != TRIGGER_AUTO else "沒過，自動給提示",
+                    "hint_level": hint.level, "hint_trigger": hint.trigger, "hint_source": hint.source},
+    })
+
+
+async def _after_failed_evaluation(db, user, step, evaluator, attempt_id, transcript, final, rubric,
+                                   session_id) -> AsyncGenerator[str, None]:
+    tool = step.get("ai_tools") or {}
+    attempts = _step_attempts(db, user.id, step["id"])
+    failed = sum(1 for a in attempts if a.get("status") == "revision_required")
+    percent = float(final.get("percentage", final.get("total_score", 0)) or 0)
+
+    if percent < ESCALATE_BELOW_PERCENT and failed >= ESCALATE_AFTER:
+        practice._record_tutor_action(db, attempt_id, "escalate")
+        row = save_message(db, {
+            "user_id": user.id, "module_id": step.get("module_id"), "step_id": step["id"],
+            "session_id": session_id, "role": "bot", "tool_id": evaluator.tool_id, "bot_name": evaluator.name,
+            "content": f"這個階段已經試了 {failed} 次，建議先和老師討論卡住的地方，再繼續修改。",
+            "attempt_id": attempt_id, "routing": {"by": "escalate", "reason": "連續低分，建議找老師"},
+        })
+        yield practice._sse_event("escalate", {"failed_attempts": failed})
+        yield practice._sse_event("bot_reply", {"message": public_message(row)})
+        return
+
+    used = _hints_used(db, attempts) if attempts else 0
+    plan = parse_teaching_strategy(tool.get("teaching_strategy"))
+    if not plan.total_levels and used >= MAX_GENERATED_HINTS:
+        return
+    hint = await practice.hint_engine.next_hint(
+        teaching_strategy=tool.get("teaching_strategy"),
+        student_answer=transcript,
+        dimension_scores=final.get("dimension_scores", []),
+        hints_used=used,
+        requested_by_student=False,
+        rubric=rubric,
+    )
+    if hint is None:
+        # 下一層要學生自己按，或提示已經給完
+        yield practice._sse_event("hint_status", hint_status(db, user.id, step))
+        return
+    practice._record_tutor_action(db, attempt_id, "give_hint")
+    row = _save_hint(db, user, step, evaluator, attempt_id, hint, session_id)
+    yield practice._sse_event("hint", hint.to_event_data())
+    yield practice._sse_event("bot_reply", {"message": public_message(row)})
+    yield practice._sse_event("hint_status", hint_status(db, user.id, step))
+
+
+@router.post("/sessions/{session_id}/steps/{step_id}/hint")
+async def request_hint(session_id: str, step_id: str, user: CurrentUser = Depends(get_current_user)):
+    """
+    學生按「我需要提示」：給下一層提示（不論老師設的是自動給還是學生要了才給）。
+    要先送出評分一次；提示用完時 hint = null。不扣每日次數。
+    """
+    session_id = parse_session_id(session_id)
+    db = get_supabase()
+    step = _load_chat_step(db, step_id)
+    access = check_step_access(db, user, step)
+    check_step_unlocked(db, user, step)
+    linked_session_id = ensure_session(db, session_id, user.id)
+
+    attempts = _step_attempts(db, user.id, step_id)
+    if not attempts:
+        raise _error(400, "NO_ATTEMPT_YET", "先送出評分一次，知道卡在哪裡之後才能給提示")
+    tool = step.get("ai_tools") or {}
+    plan = parse_teaching_strategy(tool.get("teaching_strategy"))
+    used = _hints_used(db, attempts)
+    if (plan.total_levels and used >= plan.total_levels) or (not plan.total_levels and used >= MAX_GENERATED_HINTS):
+        return {"data": {"hint": None, "message": "這個階段的提示都給完了，可以試著問學習助教，或和老師討論。",
+                         "status": hint_status(db, user.id, step)}}
+
+    # AI 預算用完時不再產生提示（提示可能要呼叫 AI 改寫或產生）
+    course_id = course_for_access(db, user.id, step.get("module_id"), access)
+    check_budget(db, course_id=course_id, access_mode=access.mode)
+    student_key = practice._student_api_key(db, user, access)
+    usage = practice._usage_context(db, user, access, course_id, step, student_key)
+
+    latest = attempts[-1]
+    pass_score = step.get("pass_score") or 75
+    rubric = normalize_rubric(tool.get("rubric_criteria"), pass_score, tool.get("scale_type"))
+    with use_api_key(student_key), track_usage(usage):
+        hint = await practice.hint_engine.next_hint(
+            teaching_strategy=tool.get("teaching_strategy"),
+            student_answer=latest.get("user_input_content") or "",
+            dimension_scores=_dimension_scores(latest),
+            hints_used=used,
+            requested_by_student=True,
+            rubric=rubric,
+        )
+    if hint is None:
+        return {"data": {"hint": None, "message": "現在沒有可以給的提示，可以試著問學習助教，或和老師討論。",
+                         "status": hint_status(db, user.id, step)}}
+    row = _save_hint(db, user, step, evaluator_bot(step), latest["id"], hint, linked_session_id)
+    return {"data": {"hint": hint.to_event_data(), "message": public_message(row),
+                     "status": hint_status(db, user.id, step)}}
