@@ -148,6 +148,26 @@ def reorder_module_steps(db: "InMemoryDB", p_module_id: str, p_step_ids: list[st
     return None
 
 
+class MemoryStorage:
+    """記憶體版 Supabase Storage（core/files.py 用到的 upload／remove／create_signed_url）"""
+
+    def __init__(self):
+        self.objects: dict[str, bytes] = {}
+
+    def from_(self, bucket):
+        return self
+
+    def upload(self, path, data, options=None):
+        self.objects[path] = data
+
+    def remove(self, paths):
+        for p in paths:
+            self.objects.pop(p, None)
+
+    def create_signed_url(self, path, seconds, options=None):
+        return {"signedURL": f"https://storage.test/{path}"}
+
+
 class InMemoryDB:
     def __init__(self, **tables):
         self.tables = {name: [dict(r) for r in rows] for name, rows in tables.items()}
@@ -156,6 +176,7 @@ class InMemoryDB:
         self.errors: dict[tuple, Exception] = {}
         self.defaults: dict[str, dict] = {"module_steps": {"is_active": True}}
         self.rpc_handlers = {"reorder_module_steps": reorder_module_steps}
+        self.storage = MemoryStorage()
 
     def table(self, name: str) -> _Query:
         return _Query(self, name)

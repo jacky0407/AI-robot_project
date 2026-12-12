@@ -15,6 +15,7 @@ from postgrest.exceptions import APIError
 
 import main
 from api import materials as materials_api
+from core import files as files_core
 from core import materials
 from core.auth import CurrentUser, get_current_user
 from tests.inmemory_db import InMemoryDB
@@ -56,6 +57,7 @@ def call(method, path, db, user, json=None, data=None, files=None):
     main.app.dependency_overrides[get_current_user] = lambda: user
     client = TestClient(main.app, raise_server_exceptions=False)
     with patch.object(materials_api, "get_supabase", return_value=db), \
+         patch.object(files_core, "get_supabase", return_value=db), \
          patch.object(materials, "embed_texts", AsyncMock(side_effect=fake_vectors)):
         return client.request(method, f"/api/courses/{COURSE}{path}", json=json, data=data, files=files)
 
