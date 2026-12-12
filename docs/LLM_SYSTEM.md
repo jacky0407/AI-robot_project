@@ -61,8 +61,8 @@
 ```json
 {
   "hints": [
-    {"level": 1, "trigger": "score_below_threshold",
-     "content": "回到案例文字：哪幾句是你看到的，哪幾句是你推測的？"},
+    {"level": 1, "trigger": "score_below_threshold", "mode": "prompt",
+     "content": "用一個問句請學生分辨哪些是看到的、哪些是推測的，不要直接給答案"},
     {"level": 2, "trigger": "score_below_threshold",
      "content": "客觀事實帶有可觀察的行為、次數或時間長度。"},
     {"level": 3, "trigger": "student_request",
@@ -77,14 +77,20 @@
 | 欄位 | 意義 |
 |------|------|
 | `trigger` | `score_below_threshold` = 分數未達門檻時系統自動給；`student_request` = 學生主動按才給 |
-| `is_example` | 這是示範型提示。**不做個人化**，原樣呈現 |
+| `mode` | `prompt` = `content` 是給 AI 的指令，AI（`GEMINI_LIGHT_MODEL`）依指令＋學生作答＋最弱構面的評分規準即時產生提示（#119）；`fixed` = `content` 就是給學生的文字。**沒寫就是 `fixed`**，舊資料照樣能用 |
+| `is_example` | 這是示範型提示。固定文字**不做個人化**，原樣呈現；prompt 型由 AI 依指令產生局部範例（情境要和學生的題目不同） |
 | `warn_copy` | 附上「請用自己的話改寫，不要直接複製」的警語 |
 | `max_auto_hints` | 自動提示最多給幾層，再往下要學生主動要求 |
-| `personalize` | 是否讓 AI 依學生的實際作答改寫提示（示範型永遠不改寫） |
+| `personalize` | 是否讓 AI 依學生的實際作答改寫**固定文字**的提示（示範型永遠不改寫；prompt 型本來就由 AI 產生） |
 
 **設計原則：提示內容是教學設計，不是工程師的事。**
 教授沒設定時，系統依 Rubric 最弱構面即時生成，並標記 `source: "generated"`，
 讓教授在後台分得出哪些提示不是他寫的。**不會回傳寫死的假提示假裝是教學設計。**
+
+prompt 型提示產生失敗時，**絕不把老師的指令原文給學生看**（那是寫給 AI 的話）：
+改依 Rubric 生成（`source: "generated"`，層級沿用老師那一層），連評分結果都沒有就這次不給。
+依指令產生的提示仍標 `source: "teacher"`（是老師設計的那一層；`prompt_logs.hint_source` 只收 `teacher`／`generated`），
+實際產生的文字存在 `prompt_logs.hint_content`，研究匯出勾「含作答內容」時在 `hint_texts` 欄。
 
 ### 2.3 `error_taxonomy` — 錯誤分類
 
@@ -277,6 +283,7 @@ GET /api/practice/sessions/{session_id}/hints?user_id=&step_id=&reveal=false
 | `hint_level` | 第幾層 |
 | `hint_trigger` | 自動給的 vs 學生主動要的 |
 | `hint_source` | 教授撰寫 vs AI 生成 |
+| `hint_content` | 實際給學生看的提示文字（prompt 型每次由 AI 產生；匯出欄位 `hint_texts`） |
 
 「系統自動給的提示」和「學生自己判斷需要而要求的提示」在學習歷程分析上意義完全不同，
 所以分開記錄。

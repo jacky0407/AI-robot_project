@@ -9,7 +9,7 @@
 """
 
 import pytest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from core.ai.hint_engine import (
     HintEngine,
@@ -22,6 +22,9 @@ from core.ai.hint_engine import (
     SOURCE_TEACHER,
     SOURCE_GENERATED,
     COPY_WARNING,
+    MODE_FIXED,
+    MODE_PROMPT,
+    PROMPT_SYSTEM_PROMPT,
 )
 
 
@@ -399,3 +402,196 @@ class TestHintMemory:
 
         assert hint.content == "你觀察到哪個具體行為？"
         assert llm.ainvoke.await_count == 0
+
+
+# ──────────────────────────────────────────
+# 老師寫 prompt，AI 依作答產生提示（#119）
+# ──────────────────────────────────────────
+
+PROMPT_STRATEGY = {
+    "hints": [
+        {"level": 1, "trigger": "score_below_threshold", "mode": "prompt",
+         "content": "用一個問句引導學生注意情境，不要直接給答案"},
+        {"level": 2, "trigger": "score_below_threshold", "mode": "prompt",
+         "content": "指出學生作答缺少哪個要素（情境、行為、頻率）"},
+        {"level": 3, "trigger": "student_request", "mode": "prompt",
+         "content": "給一個和學生題目不同的局部範例", "is_example": True, "warn_copy": True},
+    ],
+    "max_auto_hints": 2,
+}
+
+PROMPT_RUBRIC = {
+    "dimensions": [
+        {"name": "功能性描述", "max_score": 4,
+         "levels": [{"score": 4, "description": "情境、行為、頻率都有"}, {"score": 1, "description": "只列診斷"}]},
+    ]
+}
+
+
+class TestPromptMode:
+
+    def test_mode_is_parsed(self):
+        plan = parse_teaching_strategy(PROMPT_STRATEGY)
+        assert [h["mode"] for h in plan.hints] == [MODE_PROMPT] * 3
+
+    def test_old_data_without_mode_is_fixed(self):
+        """舊的機器人沒有 mode：一律當固定文字，照樣能用"""
+        plan = parse_teaching_strategy(TEACHER_STRATEGY)
+        assert [h["mode"] for h in plan.hints] == [MODE_FIXED] * 3
+
+    def test_invalid_mode_is_fixed(self):
+        plan = parse_teaching_strategy({"hints": [{"content": "x", "mode": "magic"}]})
+        assert plan.hints[0]["mode"] == MODE_FIXED
+
+    @pytest.mark.asyncio
+    async def test_generates_from_teacher_prompt(self):
+        llm = AsyncMock()
+        llm.ainvoke = AsyncMock(return_value=FakeMessage("小明是在什麼時候、什麼地方出現這個行為的呢？"))
+        engine = HintEngine(llm=llm)
+
+        hint = await engine.next_hint(
+            teaching_strategy=PROMPT_STRATEGY,
+            student_answer="小明有自閉症。",
+            dimension_scores=DIMENSION_SCORES,
+            hints_used=0,
+            rubric=PROMPT_RUBRIC,
+        )
+
+        assert hint.content == "小明是在什麼時候、什麼地方出現這個行為的呢？"
+        assert hint.level == 1 and hint.trigger == TRIGGER_AUTO
+        assert hint.source == SOURCE_TEACHER          # 是老師設計的那一層（DB 的 hint_source 只收 teacher/generated）
+
+        messages = llm.ainvoke.call_args.args[0]
+        assert messages[0].content == PROMPT_SYSTEM_PROMPT
+        prompt = messages[1].content
+        assert "用一個問句引導學生注意情境" in prompt     # 老師的指令
+        assert "小明有自閉症。" in prompt                 # 學生這次的作答
+        assert "功能性描述" in prompt and "情境、行為、頻率都有" in prompt  # 最弱構面與它的規準
+
+    @pytest.mark.asyncio
+    async def test_uses_light_model(self):
+        """prompt 型提示走便宜模型（GEMINI_LIGHT_MODEL）"""
+        main_llm, light = AsyncMock(), AsyncMock()
+        light.ainvoke = AsyncMock(return_value=FakeMessage("想想情境？"))
+        engine = HintEngine(llm=main_llm, light_llm=light)
+
+        await engine.next_hint(
+            teaching_strategy=PROMPT_STRATEGY,
+            student_answer="作答",
+            dimension_scores=DIMENSION_SCORES,
+            hints_used=0,
+        )
+
+        assert light.ainvoke.await_count == 1
+        assert main_llm.ainvoke.await_count == 0
+
+    def test_default_light_llm_comes_from_chat_llm(self):
+        fake = object()
+        with patch("core.ai.hint_engine.chat_llm", return_value=fake) as chat_llm:
+            assert HintEngine().light_llm is fake
+        chat_llm.assert_called_once_with(temperature=0.5, light=True)
+
+    @pytest.mark.asyncio
+    async def test_example_layer_keeps_copy_warning(self):
+        """第 3 層範例由 AI 產生，仍提醒學生不要直接照抄"""
+        llm = AsyncMock()
+        llm.ainvoke = AsyncMock(return_value=FakeMessage("例如：在點心時間，小華會…"))
+        engine = HintEngine(llm=llm)
+
+        hint = await engine.next_hint(
+            teaching_strategy=PROMPT_STRATEGY,
+            student_answer="作答",
+            dimension_scores=DIMENSION_SCORES,
+            hints_used=2,
+            requested_by_student=True,
+        )
+
+        assert hint.content == "例如：在點心時間，小華會…"
+        assert hint.is_example
+        assert hint.to_event_data()["warning"] == COPY_WARNING
+        assert llm.ainvoke.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_unlock_rules_still_apply(self):
+        engine = HintEngine(llm=AsyncMock())
+        hint = await engine.next_hint(
+            teaching_strategy=PROMPT_STRATEGY,
+            student_answer="作答",
+            dimension_scores=DIMENSION_SCORES,
+            hints_used=2,                     # 第 3 層要學生主動要
+        )
+        assert hint is None
+
+    @pytest.mark.asyncio
+    async def test_failure_never_shows_the_raw_prompt(self):
+        """產生失敗時不可以把老師寫給 AI 的指令給學生看；改依 Rubric 生成並標記 generated"""
+        llm = AsyncMock()
+        llm.ainvoke = AsyncMock(side_effect=[RuntimeError("掛了"), RuntimeError("又掛了"),
+                                             FakeMessage("你描述的是在什麼情境下的行為？")])
+        engine = HintEngine(llm=llm)
+
+        hint = await engine.next_hint(
+            teaching_strategy=PROMPT_STRATEGY,
+            student_answer="作答",
+            dimension_scores=DIMENSION_SCORES,
+            hints_used=1,
+            rubric=PROMPT_RUBRIC,
+        )
+
+        assert hint.content == "你描述的是在什麼情境下的行為？"
+        assert "指出學生作答缺少哪個要素" not in hint.content
+        assert hint.source == SOURCE_GENERATED
+        assert hint.level == 2 and hint.trigger == TRIGGER_AUTO   # 仍算老師的第 2 層
+
+    @pytest.mark.asyncio
+    async def test_empty_output_and_no_scores_gives_nothing(self):
+        llm = AsyncMock()
+        llm.ainvoke = AsyncMock(return_value=FakeMessage("  "))
+        engine = HintEngine(llm=llm)
+
+        hint = await engine.next_hint(
+            teaching_strategy=PROMPT_STRATEGY,
+            student_answer="作答",
+            dimension_scores=[],
+            hints_used=0,
+        )
+        assert hint is None
+
+    @pytest.mark.asyncio
+    async def test_mixed_layers(self):
+        """同一個機器人可以混用：prompt 層呼叫 AI，固定文字層照原樣（personalize: false）"""
+        llm = AsyncMock()
+        llm.ainvoke = AsyncMock(return_value=FakeMessage("AI 產生的提示"))
+        engine = HintEngine(llm=llm)
+        strategy = {
+            "hints": [
+                {"level": 1, "mode": "prompt", "content": "引導學生注意情境"},
+                {"level": 2, "mode": "fixed", "content": "功能性描述包含情境、行為、頻率"},
+            ],
+            "personalize": False,
+        }
+
+        first = await engine.next_hint(teaching_strategy=strategy, student_answer="作答",
+                                       dimension_scores=DIMENSION_SCORES, hints_used=0)
+        second = await engine.next_hint(teaching_strategy=strategy, student_answer="作答",
+                                        dimension_scores=DIMENSION_SCORES, hints_used=1)
+
+        assert first.content == "AI 產生的提示"
+        assert second.content == "功能性描述包含情境、行為、頻率"
+        assert llm.ainvoke.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_memory_is_added_to_prompt(self):
+        llm = AsyncMock()
+        llm.ainvoke = AsyncMock(return_value=FakeMessage("提示"))
+        engine = HintEngine(llm=llm)
+
+        await engine.next_hint(
+            teaching_strategy=PROMPT_STRATEGY,
+            student_answer="作答",
+            dimension_scores=DIMENSION_SCORES,
+            hints_used=0,
+            memory_text="已給過的提示：先看情境",
+        )
+
+        assert "已給過的提示：先看情境" in llm.ainvoke.call_args.args[0][1].content

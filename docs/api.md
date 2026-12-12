@@ -1063,7 +1063,7 @@
 ### `POST /api/tools/:tool_id/hints`
 **權限**：HOST
 
-設定分層提示內容。
+設定分層提示內容。`mode = "prompt"` 時 `content` 是給 AI 的指令，AI 依學生作答產生提示；`mode = "fixed"`（或不寫）時 `content` 就是給學生看的文字。
 
 **Request Body：**
 ```json
@@ -1072,11 +1072,13 @@
     {
       "level": 1,
       "trigger": "score_below_threshold",
-      "content": "試想看看：你在哪一個具體情境下，觀察到小明的哪個行為？"
+      "mode": "prompt",
+      "content": "用一個問句引導學生注意情境，不要直接給答案"
     },
     {
       "level": 2,
       "trigger": "student_request",
+      "mode": "fixed",
       "content": "功能性描述通常包含：情境（在哪裡）、行為（做什麼）、頻率（多常）"
     },
     {
@@ -1382,6 +1384,8 @@ data: {"overall_coherent": false, "passed_checks": 2, "failed_checks": 1, "stren
 
 #### 分層提示（方案 C，2026-12-01 決定）
 老師在機器人的 `teaching_strategy.hints` 寫第 1、2、3… 層，每層 `trigger` = `score_below_threshold`（沒過時自動給）或 `student_request`（學生要了才給），依序給。
+
+每層的 `mode`（#119）：`prompt` = 老師寫的是給 AI 的指令，AI（`GEMINI_LIGHT_MODEL`）依指令＋學生這次的作答＋最弱構面的評分規準即時產生提示，指令原文不會給學生看；產生失敗時改依評分規準產生（`source = generated`），再不行就這次不給。`fixed`（或沒寫 `mode` 的舊資料）= 照老師寫的文字給，`personalize` 開著時稍微依作答改寫。`is_example` 的層不論哪種 mode 都附上「不要照抄」提醒。
 
 - **送出評分沒過**（分數模式、`revision_required`）：下一層是「自動給」就附在評分結果後面（SSE `hint`、`bot_reply`，訊息 `routed_by = "hint"`），作答的 `tutor_action = give_hint`；下一層要學生自己按時只送 `hint_status`。分數低於 60% 且這個階段已經沒過 3 次以上 → 改成建議找老師（SSE `escalate`，`tutor_action = escalate`），不給提示。送出即通過、老師複核的階段不自動給
 - **`POST /api/chat/sessions/:session_id/steps/:step_id/hint`**（學生按「我需要提示」，JSON）：給下一層（不論哪種觸發），**不扣每日次數**；回 `{hint, message, status}`。還沒送出過評分 → `400 NO_ATTEMPT_YET`；提示用完 → `hint = null`、`message` 是說明文字。AI 預算用完 → `429`

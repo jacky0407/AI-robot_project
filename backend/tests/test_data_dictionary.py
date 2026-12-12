@@ -8,7 +8,7 @@ from pathlib import Path
 from api.export import CHAT_COLUMNS, COMMON_COLUMNS, FORM_COLUMNS
 
 DICTIONARY = Path(__file__).resolve().parents[2] / "docs" / "DATA_DICTIONARY.md"
-EXTRA_COLUMNS = ["research_id", "student_name", "student_email", "answer_text", "message_text"]
+EXTRA_COLUMNS = ["research_id", "student_name", "student_email", "answer_text", "hint_texts", "message_text"]
 
 
 def test_dictionary_exists():

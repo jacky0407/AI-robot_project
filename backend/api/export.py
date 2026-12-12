@@ -44,7 +44,7 @@ ATTEMPT_SELECT = (
     "module_steps(step_order, step_title, pass_score, ai_tools(title)), "
     "ai_evaluations(total_score, confidence, dimension_scores, detected_errors), "
     "teacher_reviews(decision, final_score, is_published, reviewed_at), "
-    "prompt_logs(hint_level, hint_trigger)"
+    "prompt_logs(hint_level, hint_trigger, hint_content)"
 )
 
 COMMON_COLUMNS = [
@@ -150,6 +150,17 @@ def _row(attempt: dict, modules: dict[str, str]) -> dict:
         "teacher_published": review.get("is_published") if review else "",
         "teacher_reviewed_at": review.get("reviewed_at") or "",
     }
+
+
+def _hint_texts(attempt: dict) -> str:
+    """
+    這次作答實際給學生看的提示文字（#119：prompt 型提示每次都由 AI 產生，研究要看得到產生了什麼）。
+    一層一行，前面標層級；提示可能引用學生的作答，所以和作答原文一樣只在 include_content 時匯出、研究匯出要遮罩。
+    """
+    hints = sorted(_as_list(attempt.get("prompt_logs")), key=lambda h: h.get("hint_level") or 0)
+    return "\n".join(
+        f"{h.get('hint_level')}: {h.get('hint_content')}" for h in hints if (h.get("hint_content") or "").strip()
+    )
 
 
 def _chat_row(msg: dict, modules: dict[str, str], attempt_numbers: dict[str, int]) -> dict:
@@ -385,6 +396,8 @@ def _respond(db, user, kind: str, body: ExportRequest, identity, attempts, chat,
         if body.include_content:
             text = a.get("user_input_content") or ""
             row["answer_text"] = mask_pii(text) if mask else text
+            hints = _hint_texts(a)
+            row["hint_texts"] = mask_pii(hints) if mask else hints
         attempt_rows.append(row)
     for m in chat:
         who = identity(m.get("user_id"))
@@ -403,7 +416,7 @@ def _respond(db, user, kind: str, body: ExportRequest, identity, attempts, chat,
             continue
         form_rows.extend({**who, **row} for row in _form_rows(r, modules, body.include_content, mask))
 
-    attempt_columns = [*id_columns, *COMMON_COLUMNS] + (["answer_text"] if body.include_content else [])
+    attempt_columns = [*id_columns, *COMMON_COLUMNS] + (["answer_text", "hint_texts"] if body.include_content else [])
     chat_columns = [*id_columns, *CHAT_COLUMNS] + (["message_text"] if body.include_content else [])
     form_columns = [*id_columns, *FORM_COLUMNS]
     counts = {"attempts": len(attempt_rows), "chat_messages": len(chat_rows), "form_responses": len(form_rows)}
