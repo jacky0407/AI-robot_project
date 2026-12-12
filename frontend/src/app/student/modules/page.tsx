@@ -12,6 +12,7 @@ import Composer, { ToolChip } from "./Composer";
 import { BotTurn, EMPTY_RUN, HintCard, RunResultCard, StudentTurn, applyRunEvent, type Hint, type RunState } from "./RunResult";
 import { A, BODY_FONT, BTN_PRIMARY, TITLE_FONT } from "../../theme";
 import StudentHeader from "../StudentHeader";
+import { FirstUsePrivacyDialog, PrivacyHint } from "@/components/PrivacyNotice";
 import ForwardedPanel from "./ForwardedPanel";
 
 // ─── 步驟與模組型別定義 ───
@@ -566,6 +567,8 @@ function StudentWorkspace() {
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
+      {/* 個資提醒（PRI-001）：第一次進作答區時說明一次 */}
+      <FirstUsePrivacyDialog scope="student" />
       {/* 頂部導航 */}
       <StudentHeader active={courseId ? "courses" : "explore"} />
       {/* 作答區標題列：回到課程／自主探索、目前模組 */}
@@ -770,7 +773,8 @@ function StudentWorkspace() {
                 footnote={
                   <>
                     {lockReason ? <span>{lockReason}</span> : <QuotaBadge state={quotaState} />}
-                    <span>・{studentAnswer.length} / {MAX_ANSWER_CHARS} 字・請勿輸入真實姓名、電話等個資</span>
+                    <span>・{studentAnswer.length} / {MAX_ANSWER_CHARS} 字</span>
+                    <PrivacyHint style={{ marginTop: "2px" }} />
                   </>
                 }
               />

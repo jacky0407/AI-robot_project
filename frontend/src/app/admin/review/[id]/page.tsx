@@ -8,6 +8,7 @@ import { apiFetch } from "@/utils/api";
 import ForwardReview, { type ForwardDetail } from "./ForwardReview";
 import AdminHeader from "../../courses/AdminHeader";
 import { A, BODY_FONT, TITLE_FONT } from "../../../theme";
+import { PrivacyHint } from "@/components/PrivacyNotice";
 
 type DimensionScore = { dimension: string; score: number; max_score: number; reason?: string; evidence?: string };
 type DetectedError = { code: string; label?: string; explanation?: string; evidence?: string };
@@ -293,6 +294,7 @@ function ReviewDetail() {
                   onChange={(e) => setFinalFeedback(e.target.value)}
                   style={field}
                 />
+                <PrivacyHint />
               </label>
               <label style={{ fontSize: "13px", display: "flex", alignItems: "center", gap: "6px" }}>
                 <input type="checkbox" checked={isPublished} onChange={(e) => setIsPublished(e.target.checked)} />

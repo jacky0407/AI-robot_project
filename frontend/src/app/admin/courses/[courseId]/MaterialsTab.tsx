@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, apiFetch, apiUpload } from "@/utils/api";
 import { A } from "../../../theme";
+import { PrivacyHint, UploadPrivacyCheck } from "@/components/PrivacyNotice";
 
 type Material = { id: string; title: string; source_type: string; char_count: number; chunk_count: number; created_at: string; visible_to_students?: boolean };
 type Chunk = { chunk_index: number; content: string };
@@ -24,6 +25,8 @@ export default function MaterialsTab({ courseId }: { courseId: string }) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [busy, setBusy] = useState(false);
+  // 上傳前要先勾選「已移除個資」（PRI-001）
+  const [uploadChecked, setUploadChecked] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const [preview, setPreview] = useState<{ id: string; chunks: Chunk[] } | null>(null);
   // 學生可不可以看：每次加入前都要選（null＝還沒選，不能加入）
@@ -183,12 +186,14 @@ export default function MaterialsTab({ courseId }: { courseId: string }) {
             </label>
           </div>
         </fieldset>
-        <textarea rows={8} maxLength={MAX_CHARS} placeholder="貼上教材文字，或在下面選檔案（pdf、docx、pptx 直接上傳；txt、md 會先放進這裡）。請勿包含真實個案的姓名、電話、身分證字號等個資。" value={content} onChange={(e) => setContent(e.target.value)} style={{ ...input, resize: "vertical", lineHeight: 1.6 }} />
+        <textarea rows={8} maxLength={MAX_CHARS} placeholder="貼上教材文字，或在下面選檔案（pdf、docx、pptx 直接上傳；txt、md 會先放進這裡）" value={content} onChange={(e) => setContent(e.target.value)} style={{ ...input, resize: "vertical", lineHeight: 1.6 }} />
+        <PrivacyHint />
+        <UploadPrivacyCheck checked={uploadChecked} onChange={setUploadChecked} />
         <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
           <input
             type="file"
-            disabled={busy || visible === null}
-            title={visible === null ? "請先選學生可不可以看" : undefined}
+            disabled={busy || visible === null || !uploadChecked}
+            title={visible === null ? "請先選學生可不可以看" : !uploadChecked ? "請先勾選上方的個資確認" : undefined}
             accept=".pdf,.docx,.pptx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/markdown"
             onChange={(e) => readFile(e.currentTarget)}
             style={{ fontSize: "12px", color: A.ink2 }}

@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch, streamSSE } from "@/utils/api";
 import { A, TITLE_FONT } from "../../theme";
 import Composer, { ToolChip } from "./Composer";
+import { PrivacyHint } from "@/components/PrivacyNotice";
 import { BotTurn, EMPTY_RUN, RunResultCard, StudentTurn, applyRunEvent, type RunState } from "./RunResult";
 
 export type ChatRoomInfo = {
@@ -316,7 +317,7 @@ export default function ChatRoom({
         sendDisabled={blocked || !text.trim()}
         enterToSend
         maxLength={MAX_CHARS}
-        placeholder={disabledReason ?? "輸入訊息，Enter 送出、Shift+Enter 換行。請勿輸入真實姓名、電話等個資"}
+        placeholder={disabledReason ?? "輸入訊息，Enter 送出、Shift+Enter 換行"}
         warning={warning}
         tools={
           <>
@@ -381,7 +382,12 @@ export default function ChatRoom({
             </>
           ) : undefined
         }
-        footnote={footnote ?? `${text.length} / ${MAX_CHARS}・每則訊息扣一次今日次數`}
+        footnote={
+          <>
+            {footnote ?? `${text.length} / ${MAX_CHARS}・每則訊息扣一次今日次數`}
+            <PrivacyHint style={{ marginTop: "2px" }} />
+          </>
+        }
       />
     </>
   );

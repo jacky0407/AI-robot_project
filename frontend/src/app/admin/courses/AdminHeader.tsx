@@ -8,6 +8,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { createClient } from "@/utils/supabase/client";
 import TopHeader, { type TopTab } from "../../TopNav";
+import { FirstUsePrivacyDialog } from "@/components/PrivacyNotice";
 
 const PAGES: TopTab[] = [
   { key: "courses", href: "/admin/courses", label: "課程管理", also: ["/admin/review"] },
@@ -58,13 +59,17 @@ export default function AdminHeader() {
   }, []);
 
   return (
-    <TopHeader
+    <>
+      {/* 個資提醒（PRI-001）：第一次進後台時說明一次 */}
+      <FirstUsePrivacyDialog scope="staff" />
+      <TopHeader
       tabs={[...PAGES, ...(isOwner ? OWNER_PAGES : [])]}
       label="教師後台"
       homeHref="/admin/courses"
       badge="教師後台"
       narrowAt={1040}
       onSignOut={clearOwner}
-    />
+      />
+    </>
   );
 }
