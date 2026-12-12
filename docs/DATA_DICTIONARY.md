@@ -78,6 +78,7 @@
 |---|---|---|---|---|
 | `hints_used` | 這次作答取得的提示則數 | 整數 | 0 | `prompt_logs` 筆數 |
 | `hint_levels` | 取得的提示層級 | 層級以 `;` 分隔，由淺到深（例：`1;2`） | 沒有時空白 | `prompt_logs.hint_level`；是自動給的還是學生主動要的記在 `prompt_logs.hint_trigger`（目前未匯出） |
+| `hint_texts` | 實際給學生看的提示文字（勾選「含作答內容」才有這欄） | 一層一行，前面標層級（例：`1: 你在哪個情境觀察到…`），由淺到深 | 沒有時空白 | `prompt_logs.hint_content`。老師用「指令（prompt）」寫的提示每次由 AI 依作答產生（#119），內容因人而異；提示可能引用作答，所以研究用一樣把符合個資規則的片段換成 `[已遮罩]`，教學用原文 |
 
 ### 2.5 教師最終判定（與 AI 初評分開存放）
 
@@ -108,7 +109,7 @@
 | `sources` | 學習助教引用的教材段落 | `教材名・第 N 段`，以 `;` 分隔 | 沒有引用時空白 | `routing.sources` |
 | `evaluation_attempt_number` | 評分結果對應的作答是第幾次 | 整數 | 不是評分結果時空白 | `chat_messages.attempt_id` 對到 `step_attempts.attempt_number`；可以和「作答」資料集用 學生＋關卡＋次數 對起來 |
 | `message_chars` | 訊息字數 | 整數 | 0 | `content` 的字元數 |
-| `attachment_name` | 學生這則訊息附的檔名 | 文字 | 沒有附檔時空白 | `chat_messages.attachment.name`（#112，migration 031）；原始檔不保存 |
+| `attachment_name` | 學生這則訊息附的檔名 | 文字 | 沒有附檔時空白 | `chat_messages.attachment.name`（#112，migration 031）；原始檔存在 Storage（034），`attachment.file_id` 對應 `stored_files.id`，不匯出 |
 | `attachment_chars` | 附檔取出的文字字數 | 整數 | 沒有附檔時空白 | `attachment.chars`；檔案內容不匯出（已過個資檢查，但仍屬學生作品） |
 | `message_text` | 訊息內容（勾選「含作答內容」才有這欄） | 文字 | — | 研究用：個資片段換成 `[已遮罩]`；教學用：原文 |
 
@@ -215,7 +216,7 @@ erDiagram
 | | `completion` | 填答了（略過不算）這一關才算通過 |
 | | `full_feedback` | 填答了才顯示完整回饋 |
 | `prompt_logs.hint_trigger` | `score_below_threshold`／`student_request` | 分數不夠自動給／學生主動要求 |
-| `prompt_logs.hint_source` | `teacher`／`generated` | 老師撰寫／AI 依評分結果產生 |
+| `prompt_logs.hint_source` | `teacher`／`generated` | 老師設定的那一層（固定文字，或 AI 依老師的指令產生）／老師沒設定或依指令產生失敗時，AI 依評分結果產生 |
 
 ---
 

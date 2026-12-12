@@ -1063,7 +1063,7 @@
 ### `POST /api/tools/:tool_id/hints`
 **權限**：HOST
 
-設定分層提示內容。
+設定分層提示內容。`mode = "prompt"` 時 `content` 是給 AI 的指令，AI 依學生作答產生提示；`mode = "fixed"`（或不寫）時 `content` 就是給學生看的文字。
 
 **Request Body：**
 ```json
@@ -1072,11 +1072,13 @@
     {
       "level": 1,
       "trigger": "score_below_threshold",
-      "content": "試想看看：你在哪一個具體情境下，觀察到小明的哪個行為？"
+      "mode": "prompt",
+      "content": "用一個問句引導學生注意情境，不要直接給答案"
     },
     {
       "level": 2,
       "trigger": "student_request",
+      "mode": "fixed",
       "content": "功能性描述通常包含：情境（在哪裡）、行為（做什麼）、頻率（多常）"
     },
     {
@@ -1092,10 +1094,47 @@
 
 ---
 
-### `POST /api/tools/:tool_id/preview`
-**權限**：HOST
+### `POST /api/teacher/tools/preview`（#92）
+**權限**：教師端（owner / assistant）
 
-以「測試學生」身份試用工具，結果不計入正式紀錄。
+以「測試學生」身分用**還沒儲存**的機器人設定試作答。回 SSE，事件和學生送出作答（`POST /api/practice/sessions/:session_id/submit`）同一套，前端可以共用解析。
+**不寫任何作答紀錄**（`step_attempts`、`ai_evaluations`、`prompt_logs`）、不扣次數、不建立 Session，所以不會出現在學習監控、複核與匯出。AI 用量照樣記在 `ai_usage_logs`（`access_mode = "preview"`，不算進課程月預算）。
+
+**Request Body：**
+```json
+{
+  "tool": {
+    "tool_id": "編輯既有機器人時帶上（選填）",
+    "title": "觀察紀錄教練",
+    "system_prompt": "…",
+    "role_instruction": "…",
+    "rubric_criteria": [{"dimension": "客觀描述", "max_score": 50, "description": "…"}],
+    "scale_type": "4_point",
+    "teaching_strategy": {"hints": [ … ]},
+    "error_taxonomy": [ … ]
+  },
+  "content": "測試學生的作答",
+  "pass_score": 75,
+  "pass_mode": "score",
+  "request_hint": false,
+  "history": [
+    {"total_score": 40, "dimension_scores": [ … ]},
+    {"hint_level": 1}
+  ]
+}
+```
+- `tool` 的欄位和建立機器人相同，但都可以先空著；`system_prompt` 空白時用預設的評分助理指令
+- `history`：前幾次預覽的結果（舊到新，最多 20 筆），把每次 `preview_done.record` 原樣放進來，用來模擬第幾次作答、已用幾則提示、上次分數（決定要評分、給提示還是建議找老師）
+- 沒有評分規準 → 只給 `feedback_complete` 文字回饋
+- `score_start` 多 `preview: true`、`attempt_number`；最後一定有 `preview_done: {record: {total_score, dimension_scores, hint_level}}`
+- 個資 → `400 PII_DETECTED`；評分規準名稱重複 → `422`；AI 失敗 → `error` 事件（仍有 `preview_done`）
+
+### `POST /api/teacher/tools/preview/chat`（#92）
+**權限**：教師端（owner / assistant）
+
+用還沒儲存的系統指令預覽對話機器人回一則訊息。Body：`{tool, message, history: [{role: "student" | "bot", content}]}`（最多 40 則）。
+回 `{"data": {"reply", "bot_name"}}`。不寫 `chat_messages`、不扣次數；只預覽這一支機器人（不經調度員、不查課程教材）。
+個資 → `400 PII_DETECTED`；AI 失敗 → `502 PREVIEW_FAILED`。
 
 ---
 
@@ -1383,6 +1422,8 @@ data: {"overall_coherent": false, "passed_checks": 2, "failed_checks": 1, "stren
 #### 分層提示（方案 C，2026-12-01 決定）
 老師在機器人的 `teaching_strategy.hints` 寫第 1、2、3… 層，每層 `trigger` = `score_below_threshold`（沒過時自動給）或 `student_request`（學生要了才給），依序給。
 
+每層的 `mode`（#119）：`prompt` = 老師寫的是給 AI 的指令，AI（`GEMINI_LIGHT_MODEL`）依指令＋學生這次的作答＋最弱構面的評分規準即時產生提示，指令原文不會給學生看；產生失敗時改依評分規準產生（`source = generated`），再不行就這次不給。`fixed`（或沒寫 `mode` 的舊資料）= 照老師寫的文字給，`personalize` 開著時稍微依作答改寫。`is_example` 的層不論哪種 mode 都附上「不要照抄」提醒。
+
 - **送出評分沒過**（分數模式、`revision_required`）：下一層是「自動給」就附在評分結果後面（SSE `hint`、`bot_reply`，訊息 `routed_by = "hint"`），作答的 `tutor_action = give_hint`；下一層要學生自己按時只送 `hint_status`。分數低於 60% 且這個階段已經沒過 3 次以上 → 改成建議找老師（SSE `escalate`，`tutor_action = escalate`），不給提示。送出即通過、老師複核的階段不自動給
 - **`POST /api/chat/sessions/:session_id/steps/:step_id/hint`**（學生按「我需要提示」，JSON）：給下一層（不論哪種觸發），**不扣每日次數**；回 `{hint, message, status}`。還沒送出過評分 → `400 NO_ATTEMPT_YET`；提示用完 → `hint = null`、`message` 是說明文字。AI 預算用完 → `429`
 - 老師沒寫提示時由 AI 依評分最弱的構面產生，最多 3 層
@@ -1397,27 +1438,28 @@ data: {"overall_coherent": false, "passed_checks": 2, "failed_checks": 1, "stren
 
 ### 學生附檔、機器人的參考檔（#112，migration 031）
 
-先做「不用保存原始檔」的部分：檔案只取出文字（`core/file_text.py`：pdf、docx、pptx、txt、md，20 MB、300 頁內），**原始檔不保存**，所以還不能下載。保存與下載的共用功能已經做好（下面「原始檔的保存與下載」），等這兩個上傳 API 接上。
+檔案取出文字（`core/file_text.py`：pdf、docx、pptx、txt、md，20 MB、300 頁內），原始檔存進 Storage（migration 034，見下面「原始檔的保存與下載」），回應與清單裡的 `file_id`／`file` 用來下載。
 
 #### 學生附檔：`POST /api/chat/sessions/:session_id/steps/:step_id/attachments`（SSE）
 multipart：`file`（必填）、`content`（選填，同一則的文字，最多 2000 字）。回應的事件與 `.../messages` 相同。
 
 - 取出文字 → 個資檢查 → 存成一則學生訊息，`attachment = {name, type, chars, text}`；沒打字時 `content` 是「（上傳檔案：檔名）」
 - 回答的機器人讀得到檔案內容（最多約 6,000 字）；送出評分時算進這個階段的對話（每份最多 8,000 字，整段對話上限 20,000 字）
-- 照樣扣一次每日次數；以下錯誤都**不存、不扣**：`400 UNSUPPORTED_FILE`／`FILE_TOO_LARGE`／`EMPTY_FILE`／`BROKEN_FILE`（取文字錯誤）、`400 EMPTY_TEXT`（讀不到文字，例如掃描檔）、`400 ATTACHMENT_TOO_LONG`（文字超過 30,000 字）、`400 PII_DETECTED`（檔案內容有個資）
+- 照樣扣一次每日次數；以下錯誤都**不存、不扣**：`400 UNSUPPORTED_FILE`／`FILE_TOO_LARGE`／`EMPTY_FILE`／`BROKEN_FILE`（取文字錯誤）、`400 EMPTY_TEXT`（讀不到文字，例如掃描檔）、`400 ATTACHMENT_TOO_LONG`（文字超過 30,000 字）、`400 PII_DETECTED`（檔名或檔案內容有個資）
+- 原始檔存進 Storage，`attachment.file_id` 記檔案 id（本人與教師端可以下載）；存不成功回 `502 STORAGE_FAILED`／`403 COURSE_ARCHIVED`／`503 MIGRATION_REQUIRED`，這則**不存、退回次數**
 - 還沒跑 031：`503 MIGRATION_REQUIRED`（已扣的次數會退回）
-- 訊息回給前端時 `attachment` 只有 `name`、`type`、`chars`（不含檔案內容）；匯出多 `attachment_name`、`attachment_chars`
+- 訊息回給前端時 `attachment` 只有 `name`、`type`、`chars`，有原始檔的多 `file_id`（不含檔案內容）；下載用 `GET /api/files/:file_id/download`。匯出多 `attachment_name`、`attachment_chars`
 
 #### 機器人的參考檔：`/api/teacher/tools/:tool_id/materials`
 | 方法 | 路徑 | 說明 |
 |---|---|---|
-| `GET` | `/api/teacher/tools/:tool_id/materials` | 清單（教師端） |
+| `GET` | `/api/teacher/tools/:tool_id/materials` | 清單（教師端）；每份多 `file`（上傳的原始檔，貼上文字的是 `null`） |
 | `POST` | `/api/teacher/tools/:tool_id/materials` | 貼上文字 `{title, content}` |
-| `POST` | `/api/teacher/tools/:tool_id/materials/upload` | 上傳檔案（multipart：`file`、`title`） |
+| `POST` | `/api/teacher/tools/:tool_id/materials/upload` | 上傳檔案（multipart：`file`、`title`）；保存原始檔，回應多 `file` |
 | `GET` | `/api/teacher/tools/:tool_id/materials/:material_id/chunks` | 看切段結果 |
 | `DELETE` | `/api/teacher/tools/:tool_id/materials/:material_id` | 刪除 |
 
-- 新增、刪除限機器人建立者或教授（`403 PERMISSION_DENIED`）；個資 `400 PII_DETECTED`；還沒跑 031 `503 MIGRATION_REQUIRED`
+- 新增、刪除限機器人建立者或教授（`403 PERMISSION_DENIED`）；個資（檔名或內容）`400 PII_DETECTED`；還沒跑 031／034 `503 MIGRATION_REQUIRED`；原始檔存不成功 `502 STORAGE_FAILED`，剛新增的參考檔也會刪掉
 - 用法：這支機器人在聊天室**回答**前用學生的訊息（或附檔開頭）搜尋自己的參考檔，相關的段落放進 prompt、`routing.sources` 標出引用；當**評分機器人**時用這個階段最近的對話搜尋，段落放進評分的 system prompt。沒有參考檔的機器人不會多花向量費用
 - 和課程教材（五之二）分開：課程教材給學習助教查；參考檔只給這支機器人
 
@@ -1444,7 +1486,7 @@ multipart：`file`（必填）、`content`（選填，同一則的文字，最�
 
 **什麼時候會刪**：刪教材、參考檔、機器人、模組、關卡、帳號時一起刪。**課程封存時，這門課的教材原始檔與學生附的檔都會刪除，取消封存也無法復原**（取出的文字與聊天紀錄保留）；自主探索附的檔不屬於任何課程，不受影響。帳號去識別化時刪掉學生附的檔，聊天紀錄裡的附檔名稱換成「學生附檔」（失敗回 `502 FILE_CLEANUP_FAILED`，去識別化不執行）。
 
-**後端怎麼接**（上傳 API 取出文字之後）：
+**上傳 API 都已經接上**（課程教材、參考檔、聊天室附檔）。以後新的上傳 API 照這樣接（取出文字之後）：
 
 ```python
 from core.files import StoredFileError, check_upload, store_upload
@@ -1501,12 +1543,18 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 |---|---|
 | `GET /api/courses/:course_id/materials` | 教材清單（`title`、`char_count`、`chunk_count`、`visible_to_students`…） |
 | `POST /api/courses/:course_id/materials` | `{title, content, visible_to_students}`（`visible_to_students` 必填；最多 200,000 字）→ 切段、算向量、存入；`400 EMPTY_MATERIAL / MATERIAL_TOO_LONG / PII_DETECTED`、`502 EMBEDDING_FAILED` |
-| `POST /api/courses/:course_id/materials/upload` | multipart：`file`（pdf、docx、pptx、txt、md，≤ 20 MB；PDF ≤ 300 頁）、`title`（選填，預設檔名）、`visible_to_students`（必填，`true`／`false`）→ 取文字後同上；`400 UNSUPPORTED_FILE / FILE_TOO_LARGE / BROKEN_FILE / EMPTY_FILE`，掃描的 PDF 沒有文字層回 `EMPTY_MATERIAL` |
+| `POST /api/courses/:course_id/materials/upload` | multipart：`file`（pdf、docx、pptx、txt、md，≤ 20 MB；PDF ≤ 300 頁）、`title`（選填，預設檔名）、`visible_to_students`（給機器人參考時必填，`true`／`false`）、`for_bot`、`downloadable`（見下方）→ 取文字後同上；`400 UNSUPPORTED_FILE / FILE_TOO_LARGE / BROKEN_FILE / EMPTY_FILE`，掃描的 PDF 沒有文字層回 `EMPTY_MATERIAL` |
 | `GET /api/courses/:course_id/materials/:id/chunks` | 看切段結果 |
 | `PATCH /api/courses/:course_id/materials/:id` | `{visible_to_students}` 改學生可不可以看；舊教材（沒有全文）打開給學生時把切段拼回存成全文 |
 | `DELETE /api/courses/:course_id/materials/:id` | 刪除（切段一起刪） |
 
-上傳的檔案只依內容判斷格式（不只看副檔名），取出文字（`core/file_text.py`）後走同一個 `core/materials.add_material()`；原始檔不保存。
+上傳的檔案只依內容判斷格式（不只看副檔名），取出文字（`core/file_text.py`）後走同一個 `core/materials.add_material()`；原始檔存進 Storage（#112，034）。
+
+上傳另外可以帶（multipart，都選填）：
+- `for_bot`（預設 `true`）：給機器人參考，也就是上面的切段、向量、學習助教會查；這時 `visible_to_students` 必填（沒帶回 `422 VISIBILITY_REQUIRED`）
+- `downloadable`（預設 `false`）：這門課的學生可以下載原始檔。給機器人的教材還要 `visible_to_students = true` 學生才下載得到（回應的 `message` 會提醒）
+- 兩個都 `false`：`400 NO_USE_SELECTED`。只有 `downloadable`、沒有 `for_bot`：不切段、不算向量，不出現在教材清單，在 `GET /api/courses/:course_id/files` 看得到；回應是 `{data: {file}}`
+- 回應多 `file`（`{id, filename, …}`，見「原始檔的保存與下載」）；檔名有個資 `400 PII_DETECTED`、課程已封存 `403 COURSE_ARCHIVED`、原始檔存不成功 `502 STORAGE_FAILED`（剛新增的教材也會刪掉）
 
 #### 學生看老師核准的教材（migration 033）
 

@@ -26,7 +26,16 @@ interface HintItem {
   content: string
   trigger: 'score_below_threshold' | 'student_request'
   is_example: boolean
+  // prompt：老師寫給 AI 的指令，AI 依學生作答產生提示（#119）；fixed：照老師寫的文字給
+  mode: 'prompt' | 'fixed'
 }
+
+// 「給 AI 的指令」每層的範例（新增一層時當 placeholder）
+const PROMPT_EXAMPLES = [
+  '例：用一個問句引導學生注意情境，不要直接給答案',
+  '例：指出學生作答缺少哪個要素（情境、行為、頻率），但不要幫他寫出來',
+  '例：給一個和學生題目不同的局部範例，只示範一個句子',
+]
 
 interface ErrorItem {
   code: string
@@ -136,6 +145,8 @@ function toHints(strategy: Record<string, unknown>): HintItem[] {
       content: String(h.content ?? ''),
       trigger: h.trigger === 'student_request' ? 'student_request' : 'score_below_threshold',
       is_example: Boolean(h.is_example),
+      // 沒有 mode 的舊資料都是固定文字
+      mode: h.mode === 'prompt' ? 'prompt' : 'fixed',
     }))
 }
 
@@ -301,6 +312,7 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
               hints: hints.map((h, i) => ({
                 level: i + 1,
                 trigger: h.trigger,
+                mode: h.mode,
                 content: h.content,
                 ...(h.is_example ? { is_example: true, warn_copy: true } : {}),
               })),
@@ -537,9 +549,9 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
           <section style={panel}>
             <SectionHead
               title="分層提示（選填）"
-              desc="由淺到深排列。沒有設定時，系統會依學生最弱的評分項目即時產生提示，並在後台標示為「AI 產生」。"
+              desc="由淺到深排列。每一層可以寫「給 AI 的指令」，AI 會依指令和學生這次的作答產生提示；也可以寫固定文字照原樣給。沒有設定時，系統會依學生最弱的評分項目即時產生提示，並在後台標示為「AI 產生」。"
               action={
-                <button type="button" onClick={() => setHints([...hints, { content: '', trigger: 'score_below_threshold', is_example: false }])} style={addBtn}>
+                <button type="button" onClick={() => setHints([...hints, { content: '', trigger: 'score_below_threshold', is_example: false, mode: 'prompt' }])} style={addBtn}>
                   ＋ 新增一層
                 </button>
               }
@@ -553,7 +565,21 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
                       刪除
                     </button>
                   </div>
-                  <textarea rows={2} required placeholder="提示內容" value={h.content} onChange={(e) => updateHint(idx, { content: e.target.value })} style={{ ...input, resize: 'vertical' }} />
+                  <select value={h.mode} onChange={(e) => updateHint(idx, { mode: e.target.value as HintItem['mode'] })} style={{ ...select, width: 'auto' }}>
+                    <option value="prompt">給 AI 的指令（AI 依學生作答產生這一層的提示）</option>
+                    <option value="fixed">固定文字（照我寫的給學生）</option>
+                  </select>
+                  <textarea
+                    rows={2}
+                    required
+                    placeholder={h.mode === 'prompt' ? PROMPT_EXAMPLES[Math.min(idx, PROMPT_EXAMPLES.length - 1)] : '提示內容（學生會看到這段文字）'}
+                    value={h.content}
+                    onChange={(e) => updateHint(idx, { content: e.target.value })}
+                    style={{ ...input, resize: 'vertical' }}
+                  />
+                  {h.mode === 'prompt' && (
+                    <p style={hint}>學生看不到這段指令，只會看到 AI 依指令產生的提示；AI 不會直接給出本題答案。</p>
+                  )}
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', alignItems: 'center' }}>
                     <select value={h.trigger} onChange={(e) => updateHint(idx, { trigger: e.target.value as HintItem['trigger'] })} style={{ ...select, width: 'auto' }}>
                       <option value="score_below_threshold">分數未達門檻時自動給</option>
@@ -561,7 +587,7 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
                     </select>
                     <label style={check}>
                       <input type="checkbox" checked={h.is_example} onChange={(e) => updateHint(idx, { is_example: e.target.checked })} />
-                      示範型提示（原樣呈現，並提醒學生不要照抄）
+                      {h.mode === 'prompt' ? '範例型提示（提醒學生不要照抄）' : '示範型提示（原樣呈現，並提醒學生不要照抄）'}
                     </label>
                   </div>
                 </div>
@@ -576,7 +602,7 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
                 </label>
                 <label style={check}>
                   <input type="checkbox" checked={personalize} onChange={(e) => setPersonalize(e.target.checked)} />
-                  讓 AI 依學生作答改寫提示用語
+                  讓 AI 依學生作答改寫固定文字的用語
                 </label>
               </div>
             )}
