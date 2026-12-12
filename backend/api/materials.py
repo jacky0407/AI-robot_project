@@ -203,17 +203,17 @@ def _check_file(upload: _Upload) -> None:
         raise _file_error(e)
 
 
-async def _store_file(material_id: Optional[str], **kwargs) -> dict:
-    """存原始檔；失敗時把剛新增的教材（material_id）也刪掉，再回錯誤"""
+async def _store_file(rollback_material: Optional[str], **kwargs) -> dict:
+    """存原始檔；失敗時把剛新增的教材（rollback_material）也刪掉，再回錯誤"""
     try:
         return await files.store_upload(**kwargs)
     except files.StoredFileError as e:
-        if material_id:
-            _discard_material(material_id)
+        if rollback_material:
+            _discard_material(rollback_material)
         raise _file_error(e)
     except Exception:
-        if material_id:
-            _discard_material(material_id)
+        if rollback_material:
+            _discard_material(rollback_material)
         raise
 
 
