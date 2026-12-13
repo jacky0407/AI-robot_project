@@ -13,6 +13,7 @@
 | API | `POST /api/export/research` | `POST /api/export/teaching` |
 | 誰可以匯出 | 只限教授（owner） | 只限教授（owner） |
 | 包含哪些學生 | 這門課的學生（active，以及已被移出者先前的作答），**且研究同意 `is_consented = true`、未撤回** | 這門課的學生（active，以及已被移出者先前的作答） |
+| 被管理者排除的內容 | **不匯出**（`content_flags.research_excluded`，#91；排除一次作答時，它的評分訊息與表單填答也不匯出） | 照常匯出（遮蔽過的內容顯示「（此內容已由管理者遮蔽）」） |
 | 識別欄位 | `research_id`（匿名研究編號） | `student_name`、`student_email` |
 | 作答原文 `answer_text` | 選填；**符合個資規則的片段換成 `[已遮罩]`** | 選填；原文 |
 | 用途 | 研究分析、發表 | 教學管理；**不可用於研究發表** |
@@ -172,6 +173,7 @@ erDiagram
 |---|---|---|---|
 | `profiles` | 一個帳號 | 角色（student／owner／assistant） | schema |
 | `research_consents` | 一位使用者的研究同意與匿名編號 | `research_id`、是否可匯出 | schema |
+| `problem_reports`、`content_flags` | 一筆問題回報；管理者對一則內容的處理 | 被排除或遮蔽的內容不進研究匯出 | 037 |
 | `courses`、`course_members`、`course_invite_codes` | 課程、成員、邀請碼 | 課程模式、加入方式（免費額度或自備金鑰） | schema、013 |
 | `learning_modules`、`module_steps` | 模組、關卡 | 關卡順序、通過分數、必修、通過方式、關卡類型 | schema、010、019、020 |
 | `ai_tools`、`ai_tool_versions` | 機器人（目前版本）、修改前的舊版本 | 評分規準、量表、錯誤分類；`ai_evaluations.tool_version` 對應評分當時的版本 | schema、022 |

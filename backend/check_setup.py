@@ -39,6 +39,8 @@ EXPECTED_TABLES = [
     "templates",          # migration 023：機器人與模組的範本
     "audit_logs",         # migration 026：操作稽核紀錄（只能新增）
     "stored_files",       # migration 034：上傳的原始檔
+    "problem_reports",    # migration 037：問題回報
+    "content_flags",      # migration 037：遮蔽、排除研究匯出
     "storage_deletions",  # migration 034：等著從 Storage 刪掉的檔
 ]
 
@@ -59,6 +61,8 @@ TABLE_MIGRATIONS = {
     "audit_logs": "026_audit_logs.sql",
     "stored_files": "034_stored_files.sql",
     "storage_deletions": "034_stored_files.sql",
+    "problem_reports": "037_problem_reports.sql",
+    "content_flags": "037_problem_reports.sql",
 }
 
 # migration 001 / 003 / 008 之後才有的欄位（新建資料庫跑 schema.sql 就會有）

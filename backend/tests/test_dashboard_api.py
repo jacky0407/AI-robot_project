@@ -134,7 +134,7 @@ class TestDashboard:
         assert data["ai_usage"]["month_cost_usd"] == 2.5
         assert data["ai_usage"]["budget"]["budget_usd"] == 10
 
-        assert data["problem_reports"] == {"available": False}
+        assert data["problem_reports"]["available"] is True and data["problem_reports"]["count"] == 0  # #91：沒有回報
         assert data["suspected_pii"] == {"available": False}
 
     def test_read_only(self):

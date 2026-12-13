@@ -194,6 +194,7 @@ SSE 事件欄位見 [LLM_SYSTEM.md 第 5 節](./LLM_SYSTEM.md)。
 | 學習歷程 | `practice_sessions`、`step_attempts`、`ai_evaluations`、`teacher_reviews`、`prompt_logs`、`learner_profiles` |
 | 金鑰與匯出 | `user_api_keys`、`export_logs` |
 | 表單與倫理 | `forms`、`form_responses`、`research_consents` |
+| 問題回報 | `problem_reports`、`content_flags`（遮蔽、排除研究匯出；migration 037） |
 
 **容易踩錯的欄位：**
 
