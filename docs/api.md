@@ -1830,27 +1830,21 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 
 ## 九、同意紀錄 (Consent)
 
-### `POST /api/consent`
-**權限**：任何已登入者
+### ✅ 研究資料使用同意：`/api/me/research-consent`（#120，已實作，取代原本規劃的 `/api/consent`）
+**權限**：登入者（只能看、改自己的；還沒完成註冊也可以呼叫，註冊頁先存這個再完成註冊）
 
-記錄使用者的同意狀態（支援三層同意：平台服務條款、AI 使用告知、研究參與同意）。
+| 方法 | Request | 回應 `data` |
+|---|---|---|
+| `GET` | — | `{consented, consent_version, consented_at, withdrawn_at, current_version}` |
+| `PUT` | `{consented: true \| false}` | 同上，另有 `message` |
 
-**Request Body：**
-```json
-{
-  "consent_type": "research",
-  "agreed": true,
-  "consent_version": "v1.0-2026-08"
-}
-```
-> `consent_type`：`platform_terms` | `ai_usage` | `research`
-
----
-
-### `DELETE /api/consent/research`
-**權限**：任何已登入者
-
-撤回研究參與同意（不影響課程使用，後續資料不再納入研究匯出）。
+- **可以不同意**：不同意的人照常使用所有功能（作答、聊天、老師看得到成績、教學用匯出），只是不在研究用匯出（`POST /api/export/research`）裡
+- 同意：`is_consented = true`、記 `consented_at`、清掉 `withdrawn_at`
+- 不同意：`is_consented = false`；之前同意過的記 `withdrawn_at`（撤回）。撤回後研究匯出**連之前的作答也不含**；已經匯出的檔案收不回來
+- 每次都記下當時的同意書版本 `consent_version`（`backend/core/research_consent.py` 的 `CONSENT_VERSION`）；老師給新版文字時改版本
+- 匿名研究編號不回給本人；舊帳號沒有 `research_consents` 這一列時自動補建
+- 上線前已註冊的帳號（都是內部工作人員）由 migration 036 統一設為同意，`consent_version = 'v1.0-internal'`
+- 服務條款仍然必須同意（註冊頁的勾選）；平台使用 AI 的告知見個資提醒（#107）
 
 ---
 
