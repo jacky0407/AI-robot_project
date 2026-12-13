@@ -136,6 +136,14 @@ npm run dev    # http://localhost:3000
    ```
 3. 重啟 `npm run dev`（`next.config.ts` 只在啟動時讀環境變數），開 http://localhost:3000/xr
 
+XR 系統從登入 token 的 `user_role` 判斷是學生（`student`）還是督導（`owner`／`assistant`），每個 Supabase 專案要做一次：
+
+1. 在 SQL Editor 執行 `supabase/migrations/035_role_claim.sql`
+2. Authentication → Hooks → **Customize Access Token (JWT) Claims hook** → 選 Postgres、函式 `public.custom_access_token_hook` → 啟用
+3. 重新登入後確認 claims 有 `user_role`：在本站瀏覽器 console 取得 access token，把中間那段做 base64 解碼來看（不要把 token 貼到別人的網站）
+
+還沒完成註冊、帳號不是 active 的人，`user_role` 是 `null`。改了角色要等 token 更新（最多 1 小時）或重新登入才會生效。
+
 `/xr` 頁面有自己的 Content-Security-Policy（只能連回本站與 Supabase），其他頁面不受影響。
 XR 若用 Unity WebGL 會被擋，需要在 `next.config.ts` 的 `script-src` 加 `'wasm-unsafe-eval'`。
 
