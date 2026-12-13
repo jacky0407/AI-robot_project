@@ -6,6 +6,7 @@
 //   2. 修改密碼：Supabase Auth 的 updateUser，現在就能用
 //   3. 自備 Gemini API Key：依「邀請碼與自備金鑰設計提案」的 /api/me/api-key（PUT／GET／DELETE）
 //      後端尚未實作時 GET 會回 404，畫面顯示「尚未開放」；後端完成後不用改前端就會啟用
+//   4. 研究資料使用同意：可以同意或撤回（#120，/api/me/research-consent）
 //
 // 金鑰安全（提案「自備金鑰的安全要求」的前端部分）：
 //   - 只透過 PUT 的 body 送出，不放網址、不存 localStorage／sessionStorage／cookie、不 console.log
@@ -15,6 +16,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { ApiError, apiFetch } from "@/utils/api";
 import StudentHeader from "../StudentHeader";
+import ResearchConsentSection from "./ResearchConsentSection";
 import { A, BODY_FONT, BTN_PRIMARY, BTN_SECONDARY, CARD, TITLE_FONT } from "../../theme";
 
 type Profile = {
@@ -207,7 +209,7 @@ export default function StudentProfilePage() {
       <main style={{ maxWidth: "720px", margin: "32px auto 48px", padding: "0 20px", display: "flex", flexDirection: "column", gap: "16px" }}>
         <div>
           <h1 style={{ fontFamily: TITLE_FONT, fontSize: "26px", fontWeight: 700, margin: "0 0 6px 0" }}>個人資料</h1>
-          <p style={{ fontSize: "14px", color: A.muted, margin: 0 }}>查看帳號資料、修改密碼與設定自己的 Gemini 金鑰。</p>
+          <p style={{ fontSize: "14px", color: A.muted, margin: 0 }}>查看帳號資料、修改密碼、設定自己的 Gemini 金鑰與研究資料使用。</p>
         </div>
 
         {/* 1. 基本資料（唯讀） */}
@@ -345,6 +347,9 @@ export default function StudentProfilePage() {
 
           {keyMsg && <p style={note(keyMsg.ok)}>{keyMsg.text}</p>}
         </section>
+
+        {/* 4. 研究資料使用同意 */}
+        <ResearchConsentSection sectionStyle={section} h2Style={h2} />
 
       </main>
     </div>

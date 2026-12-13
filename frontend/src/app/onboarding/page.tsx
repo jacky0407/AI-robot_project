@@ -3,11 +3,13 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
+import { ApiError, apiFetch } from "@/utils/api";
 import { DEFAULT_AFTER_LOGIN, safeNext } from "@/utils/redirect";
 import { APP_NAME, APP_NAME_ZH } from "../brand";
 import { A, BODY_FONT, BTN_PRIMARY, CARD, TITLE_FONT } from "../theme";
 import ThemeToggle from "../ThemeToggle";
 import { PrivacyNoticeBox } from "@/components/PrivacyNotice";
+import { ResearchConsentChoice, ResearchConsentExplain } from "@/components/ResearchConsent";
 
 // 職業選項（value 會存進 profiles.profession，可自行增減）
 const PROFESSIONS = [
@@ -49,7 +51,8 @@ function OnboardingForm() {
   const [fullName, setFullName] = useState("");
   const [profession, setProfession] = useState("preschool_teacher");
   const [agreeTerms, setAgreeTerms] = useState(false);
-  const [agreePrivacy, setAgreePrivacy] = useState(false);
+  // 研究資料使用同意（#120）：可以不同意，但要明確選一個（null = 還沒選）
+  const [researchConsent, setResearchConsent] = useState<boolean | null>(null);
   const [agreeNoPii, setAgreeNoPii] = useState(false);
   const [ready, setReady] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -84,7 +87,7 @@ function OnboardingForm() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const canSubmit = fullName.trim().length > 0 && agreeTerms && agreePrivacy && agreeNoPii && !submitting;
+  const canSubmit = fullName.trim().length > 0 && agreeTerms && researchConsent !== null && agreeNoPii && !submitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,6 +95,17 @@ function OnboardingForm() {
 
     setSubmitting(true);
     setErrorMsg("");
+
+    // 先存研究同意，再完成註冊。選「不同意」時存不成功也沒關係（預設就是不同意），照樣完成註冊
+    try {
+      await apiFetch("/api/me/research-consent", { method: "PUT", body: JSON.stringify({ consented: researchConsent }) });
+    } catch (err) {
+      if (researchConsent) {
+        setErrorMsg(`無法儲存研究同意：${err instanceof ApiError ? err.message : "連不到伺服器"}。請稍後再試，或先選「不同意」，之後再到個人資料修改。`);
+        setSubmitting(false);
+        return;
+      }
+    }
 
     // 由資料庫函式完成註冊：更新姓名、職業、同意時間，並標記註冊完成
     const { error } = await supabase.rpc("complete_registration", {
@@ -194,15 +208,11 @@ function OnboardingForm() {
             我已閱讀並同意《服務條款》
           </label>
 
-          <label style={{ display: "flex", alignItems: "flex-start", gap: "8px", fontSize: "14px", color: A.ink2, cursor: "pointer" }}>
-            <input
-              type="checkbox"
-              checked={agreePrivacy}
-              onChange={(e) => setAgreePrivacy(e.target.checked)}
-              style={{ marginTop: "3px", accentColor: A.primary }}
-            />
-            我已閱讀並同意《隱私權政策》
-          </label>
+          <fieldset style={{ margin: 0, padding: "12px 14px", border: `1px solid ${A.line}`, borderRadius: "8px", display: "flex", flexDirection: "column", gap: "10px" }}>
+            <legend style={{ padding: "0 6px", fontSize: "14px", fontWeight: 600, color: A.ink }}>研究資料使用（可以不同意）</legend>
+            <ResearchConsentExplain />
+            <ResearchConsentChoice value={researchConsent} onChange={setResearchConsent} />
+          </fieldset>
 
           <button
             type="submit"
