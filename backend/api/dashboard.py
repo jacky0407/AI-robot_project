@@ -11,8 +11,8 @@
   - common_errors       全班常見錯誤（ai_evaluations.detected_errors）
   - pending_requests    待審核：加入課程的申請、自主探索的模組申請
   - ai_usage            本月 AI 費用與預算
-  - problem_reports、suspected_pii：還沒有資料來源（問題回報是 #91；個資在送出前就擋下，不會存進資料庫），
-    回 {"available": false}，前端顯示「尚未開放」
+  - problem_reports     這門課還沒處理完的問題回報（#91；還沒跑 migration 037 時回 {"available": false}）
+  - suspected_pii：沒有資料來源（個資在送出前就擋下，不會存進資料庫），回 {"available": false}
 
 只算學生：教師或助教自己試做的作答不算進全班統計（和學習監控一致）。
 權限：教師端（owner / assistant）。只讀，不呼叫 AI。
@@ -28,6 +28,7 @@ from fastapi import APIRouter, Depends, Query
 from api import admin, review
 from core.ai_usage import _month_total, budget_status
 from core.auth import CurrentUser, require_staff
+from core.problem_reports import course_summary
 from database.client import get_supabase
 
 logger = logging.getLogger(__name__)
@@ -211,6 +212,6 @@ async def get_dashboard(
         "common_errors": common_errors(_error_attempts(db, module_ids, list(students))),
         "pending_requests": _pending_requests(db, course),
         "ai_usage": _ai_usage(db, course),
-        "problem_reports": {"available": False},
+        "problem_reports": course_summary(db, course),
         "suspected_pii": {"available": False},
     }}

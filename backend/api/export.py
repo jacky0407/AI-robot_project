@@ -32,6 +32,7 @@ from pydantic import BaseModel
 
 from core.audit import record
 from core.auth import CurrentUser, require_staff
+from core.problem_reports import excluded_ids
 from core.privacy import PII_PATTERNS
 from database.client import get_supabase
 
@@ -62,7 +63,7 @@ CHAT_COLUMNS = [
     "attachment_name", "attachment_chars",
 ]
 FORM_SELECT = (
-    "id, user_id, module_id, step_id, form_version, timing, skipped, ai_total_score, responses, submitted_at, "
+    "id, user_id, module_id, step_id, attempt_id, form_version, timing, skipped, ai_total_score, responses, submitted_at, "
     "forms(title, version, schema_json), module_steps(step_order, step_title), ai_tools(title), "
     "step_attempts(attempt_number)"
 )
@@ -441,7 +442,7 @@ def _wants(body: ExportRequest, dataset: str) -> bool:
 
 @router.post("/research")
 async def export_research(body: ExportRequest, user: CurrentUser = Depends(require_staff)):
-    """去識別化：匿名研究編號取代姓名與 Email，只含 research_consents.is_consented 且未撤回的學生"""
+    """去識別化：匿名研究編號取代姓名與 Email，只含 research_consents.is_consented 且未撤回的學生；跳過被排除的內容（#91）"""
     _require_owner(user)
     db = get_supabase()
     _, members, attempts, modules = _load(db, body)
@@ -458,6 +459,12 @@ async def export_research(body: ExportRequest, user: CurrentUser = Depends(requi
     }
     chat = _load_chat(db, body, list(anon), modules) if _wants(body, "chat_messages") else []
     forms = _load_forms(db, body, list(anon), modules) if _wants(body, "form_responses") else []
+
+    # 管理者處理問題回報時排除的內容（#91）；排除的作答連同它的評分訊息、表單填答一起不匯出
+    skip = excluded_ids(db)
+    attempts = [a for a in attempts if a.get("id") not in skip["attempt"]]
+    chat = [m for m in chat if m.get("id") not in skip["chat_message"] and m.get("attempt_id") not in skip["attempt"]]
+    forms = [f for f in forms if f.get("id") not in skip["form_response"] and f.get("attempt_id") not in skip["attempt"]]
 
     def identity(uid):
         rid = anon.get(uid)

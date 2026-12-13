@@ -1717,7 +1717,8 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 | `common_errors` | 前 5 個錯誤代碼：`code, label, count, students, rate`（rate = 有這個錯誤的作答 ÷ 有 AI 評分的作答；同一次作答重複標記只算一次） |
 | `pending_requests` | 待審核：`course_joins`（這門課的加入申請）、`module_requests`（自主探索的模組申請，不分課程；還沒跑 migration 025 時為 null） |
 | `ai_usage` | 本月（台灣時間）這門課的 AI 費用：`month_cost_usd`、`budget`（同 `budget_status`，沒設預算為 null）；還沒跑 migration 028 時整個為 null |
-| `problem_reports`、`suspected_pii` | 還沒有資料來源，固定回 `{"available": false}`：問題回報要等 #91；個資在送出前就擋下，不會存進資料庫 |
+| `problem_reports` | 這門課還沒處理完（open、in_progress）的問題回報（#91）：`available`、`count`、`by_category`、`items`（前 5 筆，說明取前 80 字）；還沒跑 migration 037 時 `{"available": false}` |
+| `suspected_pii` | 沒有資料來源，固定回 `{"available": false}`：個資在送出前就擋下，不會存進資料庫 |
 
 **Response 200（節錄）：**
 ```json
@@ -1821,10 +1822,46 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 
 ---
 
-### `POST /api/privacy/report`
-**權限**：任何已登入者
+### ✅ 問題回報：`/api/problem-reports`（#91，migration 037，取代原本規劃的 `POST /api/privacy/report`）
 
-通報疑似個資外洩事件。
+規則在 `backend/core/problem_reports.py`。
+
+**回報（任何登入者）**
+
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| `POST` | `/api/problem-reports` | `{category, description, target_type?, target_id?, course_id?, page?}` → 201 `{id, status}` |
+| `GET` | `/api/problem-reports/mine` | 我回報過的（最近 100 筆），含 `status`、`resolution_note`（處理結果） |
+
+- `category`：`technical` 技術問題｜`content` 內容問題｜`privacy` 個資｜`ai_response` AI 不當回覆
+- `target_type` + `target_id`（要一起給）：`chat_message`｜`attempt`｜`form_response`。學生只能指自己的內容（聊天室裡機器人的回覆也算），
+  別人的或不存在都回 404 `TARGET_NOT_FOUND`；教師端可以指任何一則
+- `description`：1–2000 字，**有個資就擋下**（400 `PII_DETECTED`），請改用「指出是哪一則」，管理者就看得到內容
+- `course_id`：學生必須是這門課的成員（404 `COURSE_NOT_FOUND`）；指表單填答時自動帶入那份填答的課程
+- `page`：回報時的頁面，只存路徑（`?` 與 `#` 之後的都去掉）
+- 每人 24 小時最多 20 次（429 `TOO_MANY_REPORTS`）
+
+**管理者處理（只限教授；其他人 403）**
+
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| `GET` | `/api/admin/problem-reports?status=&category=&course_id=` | 最近 200 筆。每筆附 `target{type, id, exists, owner_id, role, preview, masked, research_excluded}` 與 `actions`（現在可以做的處理） |
+| `GET` | `/api/admin/problem-reports/{id}` | 一筆，格式同上 |
+| `PATCH` | `/api/admin/problem-reports/{id}` | `{status?, resolution_note?}`；`resolved`／`dismissed` 記處理時間。處理結果回報者看得到 |
+| `POST` | `/api/admin/problem-reports/{id}/actions` | `{action}`，見下表；回應同 GET |
+
+| `action` | 效果 |
+|---|---|
+| `mask` 遮蔽 | 原文換成「（此內容已由管理者遮蔽）」，**不能復原**；聊天附檔的原始檔、取出的文字、檔名一起刪；表單只換文字題；自動排除研究匯出 |
+| `exclude_research` | 研究用匯出不含這筆（內容不變）；排除作答時，它的評分訊息與表單填答也不匯出 |
+| `include_research` | 取消排除；已遮蔽的不能取消（409 `CONTENT_MASKED`） |
+| `delete` | 刪除，只限聊天訊息；作答與表單填答關係到進度與評分（400 `DELETE_NOT_ALLOWED`，請改用遮蔽） |
+
+- 第一次處理時狀態自動從 `open` 變 `in_progress`；每個操作寫進操作紀錄（`problem_report.mask` 等）
+- 回報沒有指出內容時不能做這些處理（400 `NO_TARGET`），只能更新狀態與處理結果
+- AI 評分（`ai_evaluations`）與教師判定不會被修改
+- 限制帳號（停用）用 `/api/admin/accounts/{id}/disable`
+- 還沒跑 migration 037：503 `MIGRATION_REQUIRED`
 
 ---
 
