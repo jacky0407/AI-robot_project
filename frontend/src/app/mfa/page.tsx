@@ -38,7 +38,7 @@ export default function MfaPage() {
 
 function Mfa() {
   const router = useRouter()
-  const next = safeNext(useSearchParams().get('next')) ?? '/admin/courses'
+  const next = safeNext(useSearchParams().get('next')) ?? '/admin/home'
   const [supabase] = useState(() => createClient())
 
   const [mode, setMode] = useState<Mode>('loading')
