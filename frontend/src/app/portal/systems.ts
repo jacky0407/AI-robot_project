@@ -46,10 +46,10 @@ export const SYSTEMS: PortalSystem[] = [
   {
     id: "admin",
     name: "管理後台",
-    description: "課程管理（學習監控、作答複核、成員與邀請碼、模組）、建立機器人、自主探索申請審核",
+    description: "首頁儀表板、課程管理（學習監控、作答複核、成員與邀請碼、模組）、建立機器人、自主探索申請審核",
     icon: "🧑‍🏫",
     accent: "#16a34a",
-    href: "/admin/courses",
+    href: "/admin/home",
     staffOnly: true,
   },
 ];
