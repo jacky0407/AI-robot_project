@@ -15,8 +15,10 @@
 每一格的兩件事分開看（2026-11-12 排練回饋：混成一個狀態時「已通過」會被「等老師」蓋掉）：
   progress            not_started（沒作答）／not_passed（有作答、沒通過）／passed（通過；已發布的教師判定優先，
                       規則同 core/step_unlock.attempt_passed）
-  needs_review_count  有幾筆作答在等老師（被轉介、AI 信心不足，或這一步是教師強制審核點），且還沒有教師判定
-  score／score_source 有已發布的教師分數就用老師的，否則用 AI 最新分數
+  needs_review_count  有幾筆作答在待複核清單裡（和「待複核」分頁同一套規則，core/review_queue.py）
+  priority_review_count 其中有標原因、要優先看的筆數（被轉介、AI 信心不足、教師強制審核點、等老師判定通過）
+  score／score_source 和 progress 看同一次作答：已通過的格子用「通過的那一次」的分數，
+                      其他格子用最近一次有分數的作答；那次作答有已發布的教師分數就用老師的，否則用 AI 的
 
 舊欄位 status（not_started / in_progress / needs_review / passed）保留給舊前端，新畫面請用上面三個。
 
@@ -32,6 +34,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from core.auth import STAFF_ROLES, CurrentUser, require_staff
 from core.learner_profile import ATTEMPT_SELECT as PROFILE_ATTEMPT_SELECT
 from core.learner_profile import build_profile, load_latest_profile
+from core.pass_mode import effective_pass_mode
+from core.review_queue import awaits_review
+from core.review_queue import review_reasons as queue_review_reasons
 from core.step_unlock import DEFAULT_PASS_SCORE, attempt_passed
 from database.client import get_supabase
 
@@ -41,10 +46,12 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 STEP_SELECT = (
     "id, module_id, step_order, step_title, is_required, is_active, pass_score, "
-    "require_teacher_review, tool_id, ai_tools(title)"
+    "require_teacher_review, pass_mode, tool_id, ai_tools(title)"
 )
+# 還沒跑 migration 019（沒有 pass_mode）時用這個，看不到「教師複核後通過」的關卡
+STEP_SELECT_BEFORE_019 = STEP_SELECT.replace(" pass_mode,", "")
 # 還沒跑 migration 010（沒有 is_active）時用這個，視為全部啟用
-STEP_SELECT_BEFORE_010 = STEP_SELECT.replace(" is_active,", "")
+STEP_SELECT_BEFORE_010 = STEP_SELECT_BEFORE_019.replace(" is_active,", "")
 
 ATTEMPT_SELECT = (
     "id, user_id, step_id, attempt_number, status, tutor_action, created_at, "
@@ -54,6 +61,8 @@ ATTEMPT_SELECT = (
 )
 # 還沒跑 migration 003（沒有 tutor_action）時用這個，看不到被轉介的作答
 ATTEMPT_SELECT_BEFORE_003 = ATTEMPT_SELECT.replace(" tutor_action,", "")
+
+DETAIL_STEP_SELECT = "id, module_id, step_order, step_title, pass_score, require_teacher_review, pass_mode, ai_tools(title)"
 
 DETAIL_SELECT = (
     "id, attempt_number, status, tutor_action, created_at, user_input_content, "
@@ -74,36 +83,65 @@ def _as_list(value) -> list:
     return value if isinstance(value, list) else [value]
 
 
-def _select_with_fallback(run, columns: str, fallback: str, label: str):
-    """欄位還不存在（migration 沒跑）時退回舊查詢，總覽照常顯示。"""
-    try:
-        return run(columns)
-    except Exception as e:  # noqa: BLE001 - postgrest 例外型別依版本不同
-        logger.warning(f"{label} 查詢失敗，改用舊欄位（請確認 migrations 已執行）：{e}")
-        return run(fallback)
+def _select_with_fallback(run, columns: str, *fallbacks: str, label: str):
+    """欄位還不存在（migration 沒跑）時依序退回舊查詢，總覽照常顯示。"""
+    for cols in (columns, *fallbacks[:-1]):
+        try:
+            return run(cols)
+        except Exception as e:  # noqa: BLE001 - postgrest 例外型別依版本不同
+            logger.warning(f"{label} 查詢失敗，改用舊欄位（請確認 migrations 已執行）：{e}")
+    return run(fallbacks[-1])
 
 
 # ──────────────────────────────────────────
 # 計算（純函式，方便單元測試）
 # ──────────────────────────────────────────
 
-def review_reasons(attempt: dict, step: dict) -> list[str]:
-    """這次作答為什麼需要老師看；已有教師判定的作答回傳 []。與 /api/review/pending 的理由一致。"""
-    if _as_list(attempt.get("teacher_reviews")):
-        return []
-    evaluations = _as_list(attempt.get("ai_evaluations"))
-    escalated = attempt.get("tutor_action") == "escalate"
-    if not (evaluations or escalated):
-        return []  # 只拿到提示、還沒評分的作答，老師不需要看
+def _pass_mode(step: dict) -> str:
+    """
+    這一關的通過方式，只用來判斷「教師複核後通過」。
 
-    reasons = []
-    if escalated:
-        reasons.append("escalated")
-    if any(e.get("needs_teacher_review") for e in evaluations):
-        reasons.append("low_confidence")
-    if step.get("require_teacher_review"):
-        reasons.append("step_requires_review")
-    return reasons
+    監控不帶機器人的評分規準，所以把規準當成有：teacher_review 不受規準影響，
+    score／complete 的差別在這裡用不到。
+    """
+    return effective_pass_mode(step, True)
+
+
+def review_reasons(attempt: dict, step: dict) -> list[str]:
+    """這次作答要優先看的原因；不在待複核清單裡、或沒有標記的作答回傳 []。與 /api/review/pending 一致。"""
+    return queue_review_reasons(attempt, step, _pass_mode(step))
+
+
+def is_awaiting_review(attempt: dict, step: dict) -> bool:
+    """這次作答是否在「待複核」分頁的清單裡（有沒有標原因都算）"""
+    return awaits_review(attempt, _pass_mode(step))
+
+
+def _published_scores(attempt: dict) -> list[dict]:
+    """已發布、有給分的教師判定，舊到新"""
+    scored = [
+        r for r in _as_list(attempt.get("teacher_reviews"))
+        if isinstance(r, dict) and r.get("is_published") and r.get("final_score") is not None
+    ]
+    return sorted(scored, key=lambda r: r.get("reviewed_at") or "")
+
+
+def attempt_score(attempt: dict, pass_score: int) -> tuple[Optional[int], Optional[str]]:
+    """
+    一次作答在監控上顯示的分數與來源（"teacher" / "ai"）；沒有分數回 (None, None)。
+
+    有已發布的教師分數就用老師的：這次作答通過了，用讓它通過的那個分數（最高分），
+    否則用最新一筆。和 attempt_passed 的規則一致，「已通過」旁邊不會出現沒過門檻的教師分數。
+    """
+    scored = _published_scores(attempt)
+    if scored:
+        if attempt_passed(attempt, pass_score):
+            return max(r["final_score"] for r in scored), "teacher"
+        return scored[-1]["final_score"], "teacher"
+    ai = [e["total_score"] for e in _as_list(attempt.get("ai_evaluations")) if e.get("total_score") is not None]
+    if ai:
+        return ai[-1], "ai"
+    return None, None
 
 
 def summarize_cell(attempts: list[dict], step: dict) -> dict:
@@ -113,7 +151,7 @@ def summarize_cell(attempts: list[dict], step: dict) -> dict:
             "status": "not_started", "progress": "not_started", "score": None, "score_source": None,
             "attempt_count": 0, "evaluated_count": 0,
             "latest_ai_score": None, "best_ai_score": None, "teacher_score": None,
-            "passed": False, "hints_used": 0, "needs_review_count": 0,
+            "passed": False, "hints_used": 0, "needs_review_count": 0, "priority_review_count": 0,
             "review_reasons": [], "last_activity_at": None,
         }
 
@@ -134,14 +172,27 @@ def summarize_cell(attempts: list[dict], step: dict) -> dict:
 
     reasons: list[str] = []
     needs_review_count = 0
+    priority_review_count = 0
     for a in ordered:
+        if not is_awaiting_review(a, step):
+            continue
+        needs_review_count += 1
         rs = review_reasons(a, step)
         if rs:
-            needs_review_count += 1
+            priority_review_count += 1
             reasons.extend(r for r in rs if r not in reasons)
 
-    passed = any(attempt_passed(a, pass_score) for a in ordered)
-    if needs_review_count:
+    passing = [a for a in ordered if attempt_passed(a, pass_score)]
+    passed = bool(passing)
+    # 分數和「通過了沒」看同一次作答：通過了就用最近一次通過的作答，否則用最近一次有分數的作答
+    score, score_source = None, None
+    for a in reversed(passing or ordered):
+        score, score_source = attempt_score(a, pass_score)
+        if score is not None:
+            break
+
+    # 舊欄位 status 維持原本的意思：有要優先看的作答才是 needs_review
+    if priority_review_count:
         cell_status = "needs_review"
     elif passed:
         cell_status = "passed"
@@ -151,8 +202,8 @@ def summarize_cell(attempts: list[dict], step: dict) -> dict:
     return {
         "status": cell_status,
         "progress": "passed" if passed else "not_passed",
-        "score": teacher_score if teacher_score is not None else (scores[-1] if scores else None),
-        "score_source": "teacher" if teacher_score is not None else ("ai" if scores else None),
+        "score": score,
+        "score_source": score_source,
         "attempt_count": len(ordered),
         "evaluated_count": len(scores),
         "latest_ai_score": scores[-1] if scores else None,
@@ -161,6 +212,7 @@ def summarize_cell(attempts: list[dict], step: dict) -> dict:
         "passed": passed,
         "hints_used": sum(len(_as_list(a.get("prompt_logs"))) for a in ordered),
         "needs_review_count": needs_review_count,
+        "priority_review_count": priority_review_count,
         "review_reasons": reasons,
         "last_activity_at": max((a.get("created_at") or "") for a in ordered) or None,
     }
@@ -174,7 +226,8 @@ def summarize_step(step: dict, cells: list[dict]) -> dict:
         "started": sum(1 for c in cells if c["attempt_count"]),
         "passed": sum(1 for c in cells if c["passed"]),
         "needs_review": sum(1 for c in cells if c["needs_review_count"]),
-        # 平均分數：有老師分數的學生用老師分數，其他用 AI 最新分數
+        "needs_review_attempts": sum(c["needs_review_count"] for c in cells),
+        # 平均分數：每位學生用格子上顯示的分數（見 summarize_cell）
         "avg_score": round(sum(effective) / len(effective), 1) if effective else None,
         "avg_latest_ai_score": round(sum(latest) / len(latest), 1) if latest else None,
     }
@@ -227,7 +280,7 @@ async def get_overview(
 
         steps_res = _select_with_fallback(
             lambda cols: db.table("module_steps").select(cols).eq("module_id", mid).order("step_order").execute(),
-            STEP_SELECT, STEP_SELECT_BEFORE_010, "module_steps",
+            STEP_SELECT, STEP_SELECT_BEFORE_019, STEP_SELECT_BEFORE_010, label="module_steps",
         )
         steps = sorted(
             [s for s in steps_res.data or [] if s.get("is_active", True)],
@@ -242,7 +295,7 @@ async def get_overview(
                     db.table("step_attempts").select(cols)
                     .eq("module_id", mid).in_("user_id", student_ids).execute()
                 ),
-                ATTEMPT_SELECT, ATTEMPT_SELECT_BEFORE_003, "step_attempts",
+                ATTEMPT_SELECT, ATTEMPT_SELECT_BEFORE_003, label="step_attempts",
             ).data or []
 
         by_cell: dict[tuple[str, str], list[dict]] = {}
@@ -270,17 +323,20 @@ async def get_overview(
                 "required_passed": sum(1 for s in required if cells[s["id"]]["passed"]),
                 "required_total": len(required),
                 "needs_review_count": sum(c["needs_review_count"] for c in cells.values()),
+                "priority_review_count": sum(c["priority_review_count"] for c in cells.values()),
                 "last_activity_at": max(activity) if activity else None,
                 "cells": cells,
             })
-        # 需要老師看的學生排前面，其次是最近有動靜的
+        # 有要優先看的作答的學生排最前面，其次是有待複核的，再來是最近有動靜的
         rows.sort(key=lambda r: r["last_activity_at"] or "", reverse=True)
-        rows.sort(key=lambda r: r["needs_review_count"] == 0)
+        rows.sort(key=lambda r: (r["priority_review_count"] == 0, r["needs_review_count"] == 0))
 
         modules_out.append({
             "module_id": mid,
             "title": module.get("title") or "",
             "is_published": bool(module.get("is_published")),
+            # 這個模組有幾筆作答在待複核清單裡（加起來就是「待複核」分頁的筆數，教師試做的作答除外）
+            "needs_review_count": sum(r["needs_review_count"] for r in rows),
             "steps": [
                 {
                     "step_id": s["id"],
@@ -316,11 +372,9 @@ async def get_student_step(user_id: UUID, step_id: UUID, user: CurrentUser = Dep
     db = get_supabase()
     user_id, step_id = str(user_id), str(step_id)
 
-    step_res = (
-        db.table("module_steps")
-        .select("id, module_id, step_order, step_title, pass_score, require_teacher_review, ai_tools(title)")
-        .eq("id", step_id)
-        .execute()
+    step_res = _select_with_fallback(
+        lambda cols: db.table("module_steps").select(cols).eq("id", step_id).execute(),
+        DETAIL_STEP_SELECT, DETAIL_STEP_SELECT.replace(" pass_mode,", ""), label="module_steps",
     )
     if not step_res.data:
         raise _error(status.HTTP_404_NOT_FOUND, "STEP_NOT_FOUND", "找不到這個步驟")
@@ -337,7 +391,7 @@ async def get_student_step(user_id: UUID, step_id: UUID, user: CurrentUser = Dep
             .eq("user_id", user_id).eq("step_id", step_id)
             .order("attempt_number", desc=True).execute()
         ),
-        DETAIL_SELECT, DETAIL_SELECT.replace(" tutor_action,", ""), "step_attempts",
+        DETAIL_SELECT, DETAIL_SELECT.replace(" tutor_action,", ""), label="step_attempts",
     ).data or []
 
     items = []
@@ -362,6 +416,7 @@ async def get_student_step(user_id: UUID, step_id: UUID, user: CurrentUser = Dep
             },
             "teacher_review": review,
             "hints": hints,
+            "awaiting_review": is_awaiting_review(a, step),
             "review_reasons": review_reasons(a, step),
         })
 

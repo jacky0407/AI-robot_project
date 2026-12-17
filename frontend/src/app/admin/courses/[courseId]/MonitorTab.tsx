@@ -13,12 +13,12 @@ import { A, TITLE_FONT } from "../../../theme";
 type CellStatus = "not_started" | "in_progress" | "passed" | "needs_review"; // 舊欄位，畫面改用 progress
 // 「通過了沒」與「有沒有作答等老師」分開顯示（2026-11-12 排練回饋）
 type Progress = "not_started" | "not_passed" | "passed";
-type ReviewReason = "escalated" | "low_confidence" | "step_requires_review";
+type ReviewReason = "escalated" | "low_confidence" | "step_requires_review" | "awaiting_teacher_pass";
 
 type Cell = {
   status: CellStatus;
   progress: Progress;
-  score: number | null; // 有已發布的教師分數用老師的，否則用 AI 最新分數
+  score: number | null; // 和 progress 看同一次作答：已通過用通過那次的分數，否則用最近一次有分數的（老師優先於 AI）
   score_source: "teacher" | "ai" | null;
   attempt_count: number;
   evaluated_count: number;
@@ -27,7 +27,8 @@ type Cell = {
   teacher_score: number | null;
   passed: boolean;
   hints_used: number;
-  needs_review_count: number;
+  needs_review_count: number; // 在「待複核」分頁裡的筆數（和分頁同一套規則）
+  priority_review_count?: number; // 其中有標原因、要優先看的筆數（舊後端沒有）
   review_reasons: ReviewReason[];
   last_activity_at: string | null;
 };
@@ -54,7 +55,14 @@ type StudentRow = {
   cells: Record<string, Cell>;
 };
 
-type ModuleOverview = { module_id: string; title: string; is_published: boolean; steps: Step[]; students: StudentRow[] };
+type ModuleOverview = {
+  module_id: string;
+  title: string;
+  is_published: boolean;
+  needs_review_count?: number; // 這個模組在「待複核」分頁裡的筆數（舊後端沒有）
+  steps: Step[];
+  students: StudentRow[];
+};
 type Overview = { course: { id: string; title: string }; student_count: number; modules: ModuleOverview[] };
 
 type AttemptDetail = {
@@ -67,6 +75,7 @@ type AttemptDetail = {
   ai_evaluation: { total_score: number | null; confidence: number | null; feedback_text: string } | null;
   teacher_review: { decision: string; final_score: number | null; is_published: boolean } | null;
   hints: { hint_level: number }[];
+  awaiting_review?: boolean; // 在「待複核」分頁裡（舊後端沒有）
   review_reasons: ReviewReason[];
 };
 // GET /api/admin/students/{user_id}/profile（backend/core/learner_profile.py 的 build_profile）
@@ -94,6 +103,7 @@ const REASON_TEXT: Record<ReviewReason, string> = {
   escalated: "AI 建議找老師",
   low_confidence: "AI 信心不足",
   step_requires_review: "教師強制審核點",
+  awaiting_teacher_pass: "等老師判定通過",
 };
 
 const DECISION_TEXT: Record<string, string> = {
@@ -220,9 +230,10 @@ function Legend() {
       ))}
       <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
         <span style={{ width: "12px", height: "12px", borderRadius: "3px", border: `2px solid ${REVIEW_COLOR}` }} />
-        黃框＝有作答待複核
+        黃框＝有要優先看的作答
       </span>
-      <span>・分數：有老師分數就以老師為準，否則是 AI 最新一次的分數</span>
+      <span>・「N 筆待複核」和「待複核」分頁算法相同</span>
+      <span>・分數：已通過的格子是通過那一次的分數，其他是最近一次的分數；那次有老師分數就以老師為準</span>
     </div>
   );
 }
@@ -248,6 +259,9 @@ function ModuleTable({
         <span style={{ fontSize: "12px", color: A.muted }}>
           {module.students.length} 位學生・{module.steps.length} 個關卡
         </span>
+        {(module.needs_review_count ?? 0) > 0 && (
+          <span style={{ fontSize: "12px", color: REVIEW_COLOR, fontWeight: 700 }}>待複核 {module.needs_review_count} 筆</span>
+        )}
       </div>
 
       {module.steps.length === 0 ? (
@@ -331,8 +345,12 @@ function CellButton({ cell, onClick }: { cell: Cell | undefined; onClick: () => 
   const style = PROGRESS_STYLE[progress];
   const started = cell.attempt_count > 0;
   const waiting = cell.needs_review_count > 0;
-  const score = cell.score ?? cell.teacher_score ?? cell.latest_ai_score;
-  const source = cell.score_source ?? (cell.teacher_score !== null ? "teacher" : cell.latest_ai_score !== null ? "ai" : null);
+  // 黃框只給要優先看的；舊後端沒有 priority_review_count 時，有原因就當作要優先看
+  const priority = (cell.priority_review_count ?? (cell.review_reasons.length > 0 ? cell.needs_review_count : 0)) > 0;
+  // 後端有給 score_source 就照用（null = 未評分），不要再退回其他作答的分數，否則「已通過」旁邊會出現沒過門檻的分數
+  const hasScoreFields = cell.score_source !== undefined;
+  const score = hasScoreFields ? cell.score : (cell.teacher_score ?? cell.latest_ai_score);
+  const source = hasScoreFields ? cell.score_source : cell.teacher_score !== null ? "teacher" : cell.latest_ai_score !== null ? "ai" : null;
   return (
     <button
       onClick={onClick}
@@ -342,7 +360,7 @@ function CellButton({ cell, onClick }: { cell: Cell | undefined; onClick: () => 
         minHeight: "52px",
         padding: "6px 8px",
         borderRadius: "8px",
-        border: waiting ? `2px solid ${REVIEW_COLOR}` : `1px solid ${started ? (progress === "passed" ? A.goodLine : A.faint) : A.page}`,
+        border: priority ? `2px solid ${REVIEW_COLOR}` : `1px solid ${started ? (progress === "passed" ? A.goodLine : A.faint) : A.page}`,
         backgroundColor: style.bg,
         color: A.ink,
         textAlign: "left",
@@ -364,9 +382,11 @@ function CellButton({ cell, onClick }: { cell: Cell | undefined; onClick: () => 
         </div>
       )}
       {waiting && (
-        <div style={{ marginTop: "4px", color: REVIEW_COLOR, fontWeight: 700 }}>
+        <div style={{ marginTop: "4px", color: priority ? REVIEW_COLOR : A.ink2, fontWeight: 700 }}>
           {cell.needs_review_count} 筆待複核
-          <span style={{ fontWeight: "normal" }}>：{cell.review_reasons.map((r) => REASON_TEXT[r]).join("、")}</span>
+          {cell.review_reasons.length > 0 && (
+            <span style={{ fontWeight: "normal" }}>：{cell.review_reasons.map((r) => REASON_TEXT[r] ?? r).join("、")}</span>
+          )}
         </div>
       )}
     </button>
@@ -445,8 +465,10 @@ function DetailDrawer({ courseId, student, step, onClose }: { courseId: string; 
                   {!a.teacher_review.is_published && "（未發布）"}
                 </p>
               )}
-              {a.review_reasons.length > 0 && (
-                <p style={{ fontSize: "12px", color: A.warn, margin: "4px 0 0" }}>待複核：{a.review_reasons.map((r) => REASON_TEXT[r]).join("、")}</p>
+              {a.review_reasons.length > 0 ? (
+                <p style={{ fontSize: "12px", color: A.warn, margin: "4px 0 0" }}>待複核：{a.review_reasons.map((r) => REASON_TEXT[r] ?? r).join("、")}</p>
+              ) : (
+                a.awaiting_review && <p style={{ fontSize: "12px", color: A.ink2, margin: "4px 0 0" }}>待複核</p>
               )}
 
               <p style={{ fontSize: "12px", color: A.muted, margin: "8px 0 0", whiteSpace: "pre-wrap", lineHeight: 1.6, maxHeight: "120px", overflow: "hidden" }}>

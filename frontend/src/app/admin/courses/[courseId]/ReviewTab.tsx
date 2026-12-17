@@ -26,6 +26,7 @@ const REASON_LABEL: Record<string, { text: string; color: string; bg: string }> 
   escalated: { text: "AI 建議找老師", color: A.warn, bg: A.warnSoft },
   low_confidence: { text: "AI 沒把握", color: A.warn, bg: A.warnSoft },
   step_requires_review: { text: "必須老師審核的關卡", color: A.primary, bg: A.primarySoft },
+  awaiting_teacher_pass: { text: "等老師判定通過", color: A.primary, bg: A.primarySoft },
 };
 
 function timeAgo(iso: string): string {
