@@ -5,6 +5,7 @@
 // 每次修改後端會把版本 + 1，舊版內容保留；已有作答時改評分規準，舊的評分不會重算
 // 被多個模組使用時，儲存前逐個模組選「更新成新版」或「停在目前這一版」（#89，PATCH 的 update_modules）
 // 評分規準可以從其他機器人或機器人範本匯入（#89）：GET /api/teacher/tools、GET /api/templates?kind=tool
+// 右邊是測試預覽（#92，ToolPreview）：用表單上還沒儲存的設定，以測試學生身分試作答、試聊天
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -12,6 +13,7 @@ import Link from 'next/link'
 import { apiFetch } from '@/utils/api'
 import AdminHeader from '../courses/AdminHeader'
 import { input, panel, smallBtn } from '../courses/shared'
+import ToolPreview from './ToolPreview'
 import { A, BODY_FONT, TITLE_FONT } from "../../theme";
 
 // 允許額外欄位（例如教授自訂的 levels），編輯時原樣保留
@@ -374,7 +376,8 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
     <div style={{ minHeight: '100vh', backgroundColor: A.page, color: A.ink, fontFamily: BODY_FONT }}>
       <AdminHeader />
 
-      <main style={{ maxWidth: '880px', margin: '24px auto', padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <div className="tf-layout">
+      <main style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <Link href={backUrl} style={{ alignSelf: 'flex-start', fontSize: '13px', color: A.primary, textDecoration: 'none' }}>
           {courseId ? '← 返回課程管理' : '← 返回機器人列表'}
         </Link>
@@ -734,7 +737,30 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
         </form>
       </main>
 
+      <ToolPreview
+        botName={title}
+        getTool={() => {
+          const body = buildBody()
+          return {
+            ...(initial ? { tool_id: initial.id } : {}),
+            title: body.title,
+            system_prompt: body.system_prompt,
+            role_instruction: body.role_instruction,
+            teaching_strategy: body.teaching_strategy,
+            rubric_criteria: body.rubric_criteria,
+            scale_type: body.scale_type,
+            error_taxonomy: body.error_taxonomy,
+          }
+        }}
+      />
+      </div>
+
       <style>{`
+        .tf-layout { max-width: 880px; margin: 24px auto; padding: 0 20px; }
+        @media (min-width: 1180px) {
+          .tf-layout { max-width: 1360px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 460px); gap: 20px; align-items: start; }
+        }
+        @media (max-width: 1179px) { .tf-layout { padding-bottom: 64px; } }
         @media (max-width: 760px) {
           .tf-two, .tf-rubric, .tf-error { grid-template-columns: minmax(0, 1fr) !important; }
           .tf-span3 { grid-column: auto !important; }
