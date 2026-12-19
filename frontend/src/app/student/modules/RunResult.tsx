@@ -105,20 +105,26 @@ export function BotTurn({
   name,
   note,
   tone,
+  action,
   children,
 }: {
   name: string;
   note?: string;
   tone?: "primary" | "warning" | "indigo";
+  // 名稱列最右邊的小按鈕（例如「回報」，#91）
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div style={{ display: "flex", gap: "10px", alignItems: "flex-start" }}>
       <BotAvatar name={name} tone={tone} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: "12px", fontWeight: 700, color: A.ink2, margin: "5px 0 6px" }}>
-          {name}
-          {note && <span style={{ fontWeight: 400, color: A.muted }}>・{note}</span>}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px", fontSize: "12px", fontWeight: 700, color: A.ink2, margin: "5px 0 6px" }}>
+          <span style={{ minWidth: 0 }}>
+            {name}
+            {note && <span style={{ fontWeight: 400, color: A.muted }}>・{note}</span>}
+          </span>
+          {action}
         </div>
         {children}
       </div>
@@ -127,7 +133,7 @@ export function BotTurn({
 }
 
 // 學生說的話：靠右的主色氣泡
-export function StudentTurn({ children, label }: { children: React.ReactNode; label?: string }) {
+export function StudentTurn({ children, label, action }: { children: React.ReactNode; label?: string; action?: React.ReactNode }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
       {label && <div style={{ fontSize: "11px", color: A.muted, marginBottom: "4px" }}>{label}</div>}
@@ -146,7 +152,17 @@ export function StudentTurn({ children, label }: { children: React.ReactNode; la
       >
         {children}
       </div>
+      {action && <div style={{ marginTop: "2px" }}>{action}</div>}
     </div>
+  );
+}
+
+// 訊息旁的「回報」小按鈕（#91）：平常很淡，滑過才明顯
+export function ReportLink({ onClick, label = "回報" }: { onClick: () => void; label?: string }) {
+  return (
+    <button type="button" className="msg-report" onClick={onClick} title="回報這則訊息（個資、AI 不當回覆…）">
+      {label}
+    </button>
   );
 }
 

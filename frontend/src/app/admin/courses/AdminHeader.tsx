@@ -1,7 +1,7 @@
 "use client";
 
 // 教師後台共用頁首（方案 A；與學生端同一個 TopHeader）
-//   中間頁籤：首頁（儀表板）、課程管理、建立機器人、自主探索申請、帳號管理、操作紀錄（只有教授看得到）
+//   中間頁籤：首頁（儀表板）、課程管理、建立機器人、自主探索申請、帳號管理、問題回報與操作紀錄（只有教授看得到）
 //   右邊：深淺色、選擇系統、登出
 // 學習監控、待複核、成員、邀請碼、模組管理、資料匯出都在課程裡；複核詳情頁（/admin/review/[id]）也算在課程管理
 
@@ -18,8 +18,11 @@ const PAGES: TopTab[] = [
   { key: "accounts", href: "/admin/accounts", label: "帳號管理" },
 ];
 
-// 只有教授看得到（#90 操作紀錄；後端也只給 owner）
-const OWNER_PAGES: TopTab[] = [{ key: "audit", href: "/admin/audit", label: "操作紀錄" }];
+// 只有教授看得到（#91 問題回報、#90 操作紀錄；後端也只給 owner）
+const OWNER_PAGES: TopTab[] = [
+  { key: "reports", href: "/admin/reports", label: "問題回報" },
+  { key: "audit", href: "/admin/audit", label: "操作紀錄" },
+];
 
 // 是否為教授：記在模組層級，換頁時新的頁首直接沿用，不會每次都先當成「不是教授」再補上「操作紀錄」（閃一下）
 // 只影響要不要顯示頁籤；真正的權限由後端檢查（/api/admin/audit 只給 owner）
@@ -68,7 +71,7 @@ export default function AdminHeader() {
       label="教師後台"
       homeHref="/admin/courses"
       badge="教師後台"
-      narrowAt={1140}
+      narrowAt={1260}
       onSignOut={clearOwner}
       />
     </>

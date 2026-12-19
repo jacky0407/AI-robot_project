@@ -18,7 +18,8 @@ import { ApiError, apiFetch, streamSSE } from "@/utils/api";
 import { A, TITLE_FONT } from "../../theme";
 import Composer, { ToolChip } from "./Composer";
 import { PrivacyHint } from "@/components/PrivacyNotice";
-import { BotTurn, EMPTY_RUN, RunResultCard, StudentTurn, applyRunEvent, type RunState } from "./RunResult";
+import { openReport } from "../../ReportProblem";
+import { BotTurn, EMPTY_RUN, ReportLink, RunResultCard, StudentTurn, applyRunEvent, type RunState } from "./RunResult";
 
 export type ChatRoomInfo = {
   chat: true;
@@ -271,11 +272,21 @@ export default function ChatRoom({
         const m = it.message;
         const isEval = m.routed_by === "evaluate";
         const isHint = m.routed_by === "hint";
+        // 回報這則（#91）：存進資料庫的訊息才有 id；評分摘要被鎖住時不帶原文
+        const report = m.id
+          ? () =>
+              openReport({
+                target_type: "chat_message",
+                target_id: m.id!,
+                preview: lockedSummaryIds.has(m.id!) ? undefined : m.content,
+                category: m.role === "student" ? "privacy" : "ai_response",
+              })
+          : undefined;
         return (
           <div key={m.id ?? `m-${i}`} style={{ display: "contents" }}>
             {divider}
             {m.role === "student" ? (
-              <StudentTurn>
+              <StudentTurn action={report && <ReportLink onClick={report} />}>
                 {m.attachment && (
                   <span style={{ display: "block", fontSize: "12px", marginBottom: "4px", opacity: 0.9 }}>
                     附檔：{m.attachment.name}
@@ -289,6 +300,7 @@ export default function ChatRoom({
                 name={m.bot_name ?? "機器人"}
                 note={isHint && m.hint?.level ? `提示・第 ${m.hint.level} 層` : m.routed_by ? ROUTED_LABEL[m.routed_by] || undefined : undefined}
                 tone={isEval ? "warning" : "primary"}
+                action={report && <ReportLink onClick={report} />}
               >
                 <div
                   style={{

@@ -982,6 +982,8 @@ function StudentWorkspace() {
         @media (prefers-reduced-motion: reduce) { .ws-side { transition: none !important; } }
         .ws-side-toggle:hover { border-color: ${A.primary} !important; color: ${A.primary} !important; }
         .chat-dots { display: inline-flex; gap: 3px; }
+        .msg-report { padding: 0 2px; border: none; background: none; font-size: 11px; font-weight: 400; color: ${A.faint}; cursor: pointer; font-family: inherit; }
+        .msg-report:hover, .msg-report:focus-visible { color: ${A.primary}; text-decoration: underline; }
         .chat-dots i { width: 6px; height: 6px; border-radius: 9999px; background: ${A.muted}; animation: chatdot 1s infinite ease-in-out; }
         .chat-dots i:nth-child(2) { animation-delay: 0.15s; }
         .chat-dots i:nth-child(3) { animation-delay: 0.3s; }
