@@ -2,10 +2,12 @@
 
 // 教師監控：某位學生在整個模組聊天室的對話，標出每段屬於哪個階段（#108）
 // 後端：GET /api/chat/modules/{module_id}/users/{user_id}（只讀，不扣次數、不呼叫 AI）
+// 學生附的檔可以下載原始檔（#137，GET /api/files/:id/download）
 
 import { useEffect, useState } from "react";
 import { ApiError, apiFetch } from "@/utils/api";
 import { A } from "../../../theme";
+import FileDownload from "@/components/FileDownload";
 
 type Message = {
   id: string;
@@ -16,7 +18,7 @@ type Message = {
   step_id: string | null;
   stage: string;
   created_at: string | null;
-  attachment?: { name: string; chars?: number } | null;
+  attachment?: { name: string; chars?: number; file_id?: string } | null;
 };
 
 export default function ModuleTranscript({ moduleId, userId }: { moduleId: string; userId: string }) {
@@ -62,7 +64,13 @@ export default function ModuleTranscript({ moduleId, userId }: { moduleId: strin
                   {m.role === "student" ? "學生" : m.bot_name ?? "機器人"}：
                 </b>
                 {m.content}
-                {m.attachment && <span style={{ color: A.muted }}>（📎 {m.attachment.name}）</span>}
+                {m.attachment && (
+                  <span style={{ color: A.muted }}>
+                    （附檔：
+                    {m.attachment.file_id ? <FileDownload fileId={m.attachment.file_id} label={m.attachment.name} variant="link" /> : m.attachment.name}
+                    {typeof m.attachment.chars === "number" ? `，${m.attachment.chars.toLocaleString()} 字` : ""}）
+                  </span>
+                )}
               </p>
             </div>
           ))}

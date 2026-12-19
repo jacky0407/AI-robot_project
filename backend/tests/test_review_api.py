@@ -299,6 +299,33 @@ class TestSubmissionDetail:
         assert data["ai_evaluation"]["detected_errors"] == []
         assert data["ai_evaluation"]["needs_teacher_review"] is False
 
+    def test_detail_lists_chat_attachments_before_submission(self):
+        row = {**attempt("a1", evaluation=EVAL_OK), "step_id": "step-1"}
+        db = FakeSupabase({
+            ("step_attempts", "select"): [row],
+            ("chat_messages", "select"): [
+                {"id": "m1", "attachment": {"name": "觀察紀錄.docx", "chars": 1200, "file_id": "f1", "text": "全文"},
+                 "created_at": "2026-09-30T23:00:00Z"},
+                {"id": "m2", "attachment": None, "created_at": "2026-09-30T23:10:00Z"},
+                {"id": "m3", "attachment": {"name": "之後才附.pdf", "file_id": "f3"}, "created_at": "2026-10-01T01:00:00Z"},
+            ],
+        })
+        data = get("/api/review/submissions/a1", db).json()["data"]
+
+        assert data["attachments"] == [{"message_id": "m1", "name": "觀察紀錄.docx", "chars": 1200,
+                                        "file_id": "f1", "created_at": "2026-09-30T23:00:00Z"}]
+        # 只查這位學生、這個關卡、學生自己的訊息；不回取出的文字
+        call = db.find("chat_messages", "select")[0]
+        assert ("user_id", "student-1") in call["filters"] and ("step_id", "step-1") in call["filters"]
+        assert ("role", "student") in call["filters"]
+        assert "text" not in data["attachments"][0]
+
+    def test_detail_without_step_id_has_no_attachments(self):
+        db = FakeSupabase({("step_attempts", "select"): [attempt("a1")]})
+        data = get("/api/review/submissions/a1", db).json()["data"]
+        assert data["attachments"] == []
+        assert db.find("chat_messages", "select") == []
+
     def test_missing_submission_returns_404(self):
         db = FakeSupabase({("step_attempts", "select"): []})
         assert get("/api/review/submissions/nope", db).status_code == 404

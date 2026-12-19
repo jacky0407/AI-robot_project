@@ -18,6 +18,8 @@ import { ApiError, apiFetch, streamSSE } from "@/utils/api";
 import { A, TITLE_FONT } from "../../theme";
 import Composer, { ToolChip } from "./Composer";
 import { PrivacyHint } from "@/components/PrivacyNotice";
+import FileDownload from "@/components/FileDownload";
+import { formatBytes } from "@/utils/api";
 import { openReport } from "../../ReportProblem";
 import { BotTurn, EMPTY_RUN, ReportLink, RunResultCard, StudentTurn, applyRunEvent, type RunState } from "./RunResult";
 
@@ -57,12 +59,17 @@ export type ChatMessage = {
   // 屬於哪個階段（#108）
   step_id?: string | null;
   // 學生附檔（#112）：只有檔名、格式、字數；原始檔不保存
-  attachment?: { name: string; type?: string; chars?: number } | null;
+  attachment?: { name: string; type?: string; chars?: number; file_id?: string } | null;
   // 分層提示（routed_by = hint）
   hint?: { level: number | null; trigger: string | null; source: string | null } | null;
 };
 
 const MAX_CHARS = 2000;
+// 學生附檔（#112、#137）：後端只收這些格式，20 MB、300 頁內，不收圖片
+const ATTACH_EXT = /\.(pdf|docx|pptx|txt|md)$/i;
+const ATTACH_MAX_MB = 20;
+const ATTACH_ACCEPT =
+  ".pdf,.docx,.pptx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/markdown";
 
 // 對話裡的一項：一則訊息，或這次送出評分時即時長出來的評分卡
 type Item = { kind: "msg"; message: ChatMessage } | { kind: "eval"; run: RunState; streaming: boolean; botName: string; stepId: string };
@@ -118,6 +125,9 @@ export default function ChatRoom({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState<string>("");
   const [warning, setWarning] = useState("");
+  // 附檔（#137）：選好後和這則訊息一起送；送出前只在前端檢查格式與大小，內容與個資由後端檢查
+  const [file, setFile] = useState<File | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [hints, setHints] = useState<HintStatus | undefined>(room.hints);
   const endRef = useRef<HTMLDivElement>(null);
   const firstRender = useRef(true);
@@ -146,12 +156,34 @@ export default function ChatRoom({
       return next;
     });
 
+  const pickFile = (input: HTMLInputElement) => {
+    const f = input.files?.[0];
+    input.value = ""; // 同一個檔案再選一次也會觸發
+    if (!f) return;
+    if (!ATTACH_EXT.test(f.name)) {
+      setWarning("只能附 pdf、docx、pptx、txt、md（不收圖片）；舊版 .doc／.ppt 請另存成新格式");
+      return;
+    }
+    if (f.size > ATTACH_MAX_MB * 1024 * 1024) {
+      setWarning(`檔案太大了（上限 ${ATTACH_MAX_MB} MB）`);
+      return;
+    }
+    setWarning("");
+    setFile(f);
+  };
+
   const send = async (evaluate: boolean) => {
     const content = text.trim();
-    if (!content && !evaluate) return;
+    if (!content && !evaluate && !file) return;
     const mentionsEvaluator = !!room.evaluator && new RegExp(`[@＠]\\s*${room.evaluator.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(content);
     const evaluating = evaluate || mentionsEvaluator;
-    setBusy(evaluating ? `${room.evaluator?.name ?? "評分機器人"} 正在看這個階段的對話…` : "思考中…");
+    // 附檔和送出評分分開：先把檔送出、讓機器人看過，再送出評分
+    if (file && evaluating) {
+      setWarning("附檔要先單獨送出；送出後再按「送出評分」，評分會把附檔算進去。");
+      return;
+    }
+    const sending = file;
+    setBusy(evaluating ? `${room.evaluator?.name ?? "評分機器人"} 正在看這個階段的對話…` : sending ? `正在讀取「${sending.name}」…` : "思考中…");
     setWarning("");
     // 按下送出就清空輸入框；送不出去時再把內容放回來
     setText("");
@@ -159,13 +191,21 @@ export default function ChatRoom({
     let evalAdded = false;
     let saved = false;
     try {
+      let body: BodyInit = JSON.stringify({ content, evaluate });
+      if (sending) {
+        const form = new FormData();
+        form.append("file", sending);
+        if (content) form.append("content", content);
+        body = form;
+      }
       await streamSSE(
-        `/api/chat/sessions/${sessionId}/steps/${room.step_id}/messages`,
-        { method: "POST", body: JSON.stringify({ content, evaluate }) },
+        `/api/chat/sessions/${sessionId}/steps/${room.step_id}/${sending ? "attachments" : "messages"}`,
+        { method: "POST", body },
         (event, data) => {
           if (event === "message_saved" && data.message) {
             setItems((prev) => [...prev, { kind: "msg", message: data.message as ChatMessage }]);
             saved = true;
+            if (sending) setFile(null);
           } else if (event === "bot_selected") {
             setBusy(`${String(data.bot_name ?? "機器人")} 思考中…`);
           } else if (event === "materials_used") {
@@ -194,7 +234,11 @@ export default function ChatRoom({
     } catch (err) {
       if (err instanceof ApiError && err.code === "PII_DETECTED") {
         const types = (err.detail as { detected_types?: string[] })?.detected_types ?? [];
-        setWarning(`${err.message}${types.length ? `（偵測到：${types.join("、")}）` : ""}`);
+        setWarning(
+          `${sending ? `「${sending.name}」的檔名或內容疑似有個資，這次沒有送出、也沒有扣次數。請在原檔裡改成化名或刪掉後再附一次` : err.message}${types.length ? `（偵測到：${types.join("、")}）` : ""}`
+        );
+      } else if (sending && err instanceof ApiError && err.code === "EMPTY_TEXT") {
+        setWarning(`「${sending.name}」讀不到文字（可能是掃描檔或圖片），請改附有文字的檔案。這次沒有扣次數。`);
       } else {
         setWarning(err instanceof ApiError ? (err.status === 401 ? "登入已過期，請重新登入。" : err.message) : "連不到後端，請稍後再試。");
       }
@@ -288,12 +332,14 @@ export default function ChatRoom({
             {m.role === "student" ? (
               <StudentTurn action={report && <ReportLink onClick={report} />}>
                 {m.attachment && (
-                  <span style={{ display: "block", fontSize: "12px", marginBottom: "4px", opacity: 0.9 }}>
-                    附檔：{m.attachment.name}
+                  <span style={{ display: "block", fontSize: "12px", marginBottom: "4px", opacity: 0.95 }}>
+                    附檔：
+                    {m.attachment.file_id ? <FileDownload fileId={m.attachment.file_id} label={m.attachment.name} variant="link" color={A.onPrimary} /> : m.attachment.name}
                     {typeof m.attachment.chars === "number" ? `（${m.attachment.chars.toLocaleString()} 字）` : ""}
                   </span>
                 )}
-                {m.content}
+                {/* 只附檔、沒打字時後端存的是「（上傳檔案：檔名）」，上面已經有檔名就不再顯示 */}
+                {m.attachment && m.content === `（上傳檔案：${m.attachment.name}）` ? null : m.content}
               </StudentTurn>
             ) : (
               <BotTurn
@@ -341,13 +387,29 @@ export default function ChatRoom({
         onChange={setText}
         onSend={() => send(false)}
         sendLabel="送出"
-        sendDisabled={blocked || !text.trim()}
+        sendDisabled={blocked || (!text.trim() && !file)}
         enterToSend
         maxLength={MAX_CHARS}
         placeholder={disabledReason ?? "輸入訊息，Enter 送出、Shift+Enter 換行"}
         warning={warning}
+        attachment={
+          file && (
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", margin: "0 0 6px", padding: "6px 10px", borderRadius: "6px", backgroundColor: A.primarySoft, fontSize: "13px" }}>
+              <span style={{ fontWeight: 700, color: A.ink, minWidth: 0, overflowWrap: "anywhere" }}>附檔：{file.name}</span>
+              <span style={{ color: A.muted }}>{formatBytes(file.size)}</span>
+              <span style={{ color: A.ink2, fontSize: "12px" }}>送出前請確認檔案裡沒有真實姓名、證號、電話等個資</span>
+              <button type="button" onClick={() => setFile(null)} disabled={Boolean(busy)} aria-label="移除附檔" style={{ marginLeft: "auto", padding: "0 4px", border: "none", background: "none", color: A.muted, fontSize: "13px", cursor: "pointer" }}>
+                移除
+              </button>
+            </div>
+          )
+        }
         tools={
           <>
+            <input ref={fileInput} type="file" hidden accept={ATTACH_ACCEPT} onChange={(e) => pickFile(e.currentTarget)} />
+            <ToolChip onClick={() => fileInput.current?.click()} disabled={blocked} title={`附上 pdf、docx、pptx、txt、md（${ATTACH_MAX_MB} MB 內，不收圖片）；機器人會讀檔案內容，評分時也會算進去`}>
+              ＋ 附檔
+            </ToolChip>
             {room.bots.map((b) => (
               <ToolChip key={b.tool_id} onClick={() => insertMention(b.name)} title={b.when_to_use || undefined}>
                 @{b.name}

@@ -1673,6 +1673,9 @@ Body：`{"content": "…（最多 2000 字）", "evaluate": false}`；`evaluate:
 
 取得單筆作答的詳細資訊（含學生原文、AI 評分各構面、分層提示使用紀錄）。
 
+- `attachments`（#137）：聊天室關卡裡，這次送出評分**之前**學生在這個關卡附的檔，`[{message_id, name, chars, file_id, created_at}]`（不含取出的文字）；
+  有 `file_id` 的用 `GET /api/files/:file_id/download` 下載。作答型關卡、還沒跑 020／031 時是空陣列
+
 ---
 
 ### `POST /api/review/submissions/:submission_id/judge`

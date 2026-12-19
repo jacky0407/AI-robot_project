@@ -5,7 +5,7 @@
 // 每次修改後端會把版本 + 1，舊版內容保留；已有作答時改評分規準，舊的評分不會重算
 // 被多個模組使用時，儲存前逐個模組選「更新成新版」或「停在目前這一版」（#89，PATCH 的 update_modules）
 // 評分規準可以從其他機器人或機器人範本匯入（#89）：GET /api/teacher/tools、GET /api/templates?kind=tool
-// 最下面是這支機器人的表單與反思（#111，ToolForms）
+// 最下面是這支機器人的參考檔（#137，ToolMaterials）與表單與反思（#111，ToolForms）
 // 右邊是測試預覽（#92，ToolPreview）：用表單上還沒儲存的設定，以測試學生身分試作答、試聊天
 
 import { useEffect, useState } from 'react'
@@ -15,6 +15,7 @@ import { apiFetch } from '@/utils/api'
 import AdminHeader from '../courses/AdminHeader'
 import { input, panel, smallBtn } from '../courses/shared'
 import ToolForms from './ToolForms'
+import ToolMaterials from './ToolMaterials'
 import ToolPreview from './ToolPreview'
 import { A, BODY_FONT, TITLE_FONT } from "../../theme";
 
@@ -738,12 +739,15 @@ export default function ToolForm({ initial, courseId }: { initial?: ToolData; co
           </div>
         </form>
 
-        {/* 表單與反思（#111）：表單屬於某一支機器人，建立後才能加 */}
+        {/* 參考檔（#137）與表單與反思（#111）：都屬於某一支機器人，建立後才能加 */}
         {initial ? (
-          <ToolForms toolId={initial.id} />
+          <>
+            <ToolMaterials toolId={initial.id} canEdit={initial.can_edit !== false} />
+            <ToolForms toolId={initial.id} />
+          </>
         ) : (
           <section style={panel}>
-            <SectionHead title="表單與反思" desc="前後測、反思或研究問卷。先建立機器人，回到這一頁的「編輯」就可以新增表單。" />
+            <SectionHead title="參考檔、表單與反思" desc="參考檔（只給這支機器人的評分參考、範例）與前後測、反思表單，要先建立機器人，回到這一頁的「編輯」再新增。" />
           </section>
         )}
       </main>

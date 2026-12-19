@@ -184,6 +184,36 @@ async def get_pending_reviews(
     return {"data": data}
 
 
+def chat_attachments(db, attempt: dict) -> list[dict]:
+    """
+    這次作答之前，學生在這個關卡的聊天室附的檔（#137）：老師複核時看檔名、下載原始檔
+    只回檔名、字數、file_id（下載走 GET /api/files/:id/download，後端再檢查權限），不回取出的文字
+    沒有聊天室（作答型關卡）、還沒跑 migration 020／031 時回空清單
+    """
+    user_id, step_id = attempt.get("user_id"), attempt.get("step_id")
+    if not user_id or not step_id:
+        return []
+    try:
+        rows = (
+            db.table("chat_messages").select("id, attachment, created_at")
+            .eq("user_id", user_id).eq("step_id", step_id).eq("role", "student")
+            .order("created_at").execute().data
+        ) or []
+    except Exception:  # noqa: BLE001
+        return []
+    submitted = attempt.get("created_at") or ""
+    out = []
+    for r in rows:
+        att = r.get("attachment")
+        if not isinstance(att, dict) or not att.get("name"):
+            continue
+        if submitted and (r.get("created_at") or "") > submitted:
+            continue  # 送出評分之後才附的檔不算這次
+        out.append({"message_id": r.get("id"), "name": att["name"], "chars": att.get("chars"),
+                    "file_id": att.get("file_id"), "created_at": r.get("created_at")})
+    return out
+
+
 @router.get("/submissions/{attempt_id}")
 async def get_submission_detail(attempt_id: str, user: CurrentUser = Depends(require_staff)):
     """
@@ -242,6 +272,8 @@ async def get_submission_detail(attempt_id: str, user: CurrentUser = Depends(req
             "status": attempt.get("status"),
             "tutor_action": attempt.get("tutor_action"),
             "content": attempt.get("user_input_content"),
+            # 聊天室關卡：學生附的檔（#137）
+            "attachments": chat_attachments(db, attempt),
             "ai_evaluation": {
                 "total_score": evaluation.get("total_score") if evaluation else None,
                 "dimension_scores": evaluation.get("dimension_scores", []) if evaluation else [],

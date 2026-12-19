@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
 import { apiFetch } from "@/utils/api";
+import FileDownload from "@/components/FileDownload";
 import ForwardReview, { type ForwardDetail } from "./ForwardReview";
 import AdminHeader from "../../courses/AdminHeader";
 import { A, BODY_FONT, TITLE_FONT } from "../../../theme";
@@ -35,6 +36,8 @@ type Submission = {
   status: string;
   tutor_action?: string | null;
   content: string;
+  // 聊天室關卡：這次送出評分前學生附的檔（#137）
+  attachments?: { message_id: string; name: string; chars: number | null; file_id: string | null; created_at: string | null }[];
   ai_evaluation: {
     total_score: number | null;
     dimension_scores: DimensionScore[];
@@ -181,6 +184,23 @@ function ReviewDetail() {
               )}
               <h3 style={{ fontFamily: TITLE_FONT, fontSize: "13px", fontWeight: 700, margin: "16px 0 6px 0" }}>學生作答</h3>
               <p style={{ whiteSpace: "pre-wrap", fontSize: "14px", lineHeight: 1.7, backgroundColor: inset, padding: "12px", borderRadius: "8px", margin: 0 }}>{data.content}</p>
+              {data.attachments && data.attachments.length > 0 && (
+                <div style={{ marginTop: "10px" }}>
+                  <div style={{ fontSize: "13px", fontWeight: 700, color: A.ink2, marginBottom: "6px" }}>學生附的檔（{data.attachments.length}）</div>
+                  <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "6px" }}>
+                    {data.attachments.map((f) => (
+                      <li key={f.message_id} style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", fontSize: "13px" }}>
+                        <span style={{ fontWeight: 700, overflowWrap: "anywhere" }}>{f.name}</span>
+                        <span style={{ color: A.muted }}>
+                          {typeof f.chars === "number" ? `${f.chars.toLocaleString()} 字` : ""}
+                          {f.created_at ? `・${new Date(f.created_at).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
+                        </span>
+                        {f.file_id ? <FileDownload fileId={f.file_id} /> : <span style={{ fontSize: "12px", color: A.muted }}>沒有保存原始檔</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
 
             <div style={card}>
