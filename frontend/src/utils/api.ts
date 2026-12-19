@@ -109,9 +109,11 @@ export async function streamSSE(
   init: RequestInit,
   onEvent: (event: string, data: Record<string, unknown>) => void,
 ): Promise<void> {
+  // 上傳檔案（FormData）時不設 Content-Type，讓瀏覽器自己帶 multipart 的 boundary
+  const isForm = typeof FormData !== 'undefined' && init.body instanceof FormData
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(await authHeader()), ...(init.headers ?? {}) },
+    headers: { ...(isForm ? {} : { 'Content-Type': 'application/json' }), ...(await authHeader()), ...(init.headers ?? {}) },
   })
   if (!res.ok) throw await toApiError(res)
   if (!res.body) throw new ApiError(res.status, '瀏覽器不支援串流回應')
@@ -140,4 +142,28 @@ export async function streamSSE(
     blocks.forEach(flush)
   }
   if (buffer.trim()) flush(buffer)
+}
+
+/**
+ * 下載保存的原始檔（#112、#137）：先問後端拿 5 分鐘有效的連結，再交給瀏覽器下載
+ * 沒有權限或檔案不在時後端一律回 404 FILE_NOT_FOUND，呼叫端顯示 err.message 即可
+ */
+export async function downloadFile(fileId: string): Promise<void> {
+  const res = await apiFetch<{ data: { url: string; filename: string; expires_in: number } }>(
+    `/api/files/${encodeURIComponent(fileId)}/download`,
+  )
+  const a = document.createElement('a')
+  a.href = res.data.url
+  a.download = res.data.filename
+  a.rel = 'noopener'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+}
+
+export function formatBytes(n: number | null | undefined): string {
+  if (!n && n !== 0) return ''
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
 }

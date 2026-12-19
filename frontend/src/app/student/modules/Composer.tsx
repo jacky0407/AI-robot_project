@@ -22,6 +22,7 @@ export default function Composer({
   extraActions,
   footnote,
   warning,
+  attachment,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -36,6 +37,8 @@ export default function Composer({
   extraActions?: React.ReactNode;
   footnote?: React.ReactNode;
   warning?: string;
+  // 選好、還沒送出的附檔（#137），顯示在輸入框上方
+  attachment?: React.ReactNode;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -70,6 +73,7 @@ export default function Composer({
       )}
       <div style={{ borderRadius: "8px", border: `1px solid ${A.faint}`, backgroundColor: A.input, padding: "10px 12px 10px 16px" }}>
         {tools && <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginBottom: "6px" }}>{tools}</div>}
+        {attachment}
         <textarea
           ref={ref}
           value={value}
