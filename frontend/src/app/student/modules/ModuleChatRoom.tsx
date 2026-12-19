@@ -5,11 +5,14 @@
 // - 訊息送到目前階段；@ 評分機器人或按「送出評分」只評這個階段的對話
 // - 階段通過後自動進到下一個階段（onStageChange 通知頁面切換，評分與回饋、前面傳來的資料跟著切換）
 // 後端：GET /api/chat/modules/{module_id}?step_id=（backend/api/chat.py）
+// 表單（#111）：進入階段、每次評分完各查一次 GET /api/practice/steps/{step_id}/forms，要填的表單接在對話最後面；
+//   剛評分的階段如果已經自動進到下一階段，那個階段的表單也照樣顯示（例如「結束後」的反思）
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, apiFetch } from "@/utils/api";
 import { A, TITLE_FONT } from "../../theme";
 import ChatRoom, { type ChatMessage, type ChatRoomInfo, type ChatStage } from "./ChatRoom";
+import { FormCard, loadStepForms, type StepForms } from "./StepForms";
 
 type Stage = ChatStage & {
   is_required: boolean;
@@ -60,6 +63,11 @@ export default function ModuleChatRoom({
   const [error, setError] = useState("");
   // 剛在這個階段送出評分：重新讀取時不指定階段，讓後端決定是不是進到下一階段
   const [advanceFrom, setAdvanceFrom] = useState<{ stepId: string; n: number } | null>(null);
+  // 表單：目前階段與剛評分的階段各自要填的
+  const [forms, setForms] = useState<{ stepId: string; data: StepForms }[]>([]);
+  const [formsKey, setFormsKey] = useState(0);
+  const [lastEvaluated, setLastEvaluated] = useState<string | null>(null);
+  const seenForms = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     let active = true;
@@ -85,9 +93,54 @@ export default function ModuleChatRoom({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moduleId, stepId, refreshKey, advanceFrom]);
 
+  const roomStep = data?.room?.step_id ?? null;
+  useEffect(() => {
+    if (!roomStep) return;
+    let active = true;
+    const ids = [...new Set([roomStep, ...(lastEvaluated ? [lastEvaluated] : [])])];
+    // 讀不到（例如還沒跑 migration 029）就當作沒有表單，不影響聊天
+    Promise.all(ids.map((id) => loadStepForms(id).then((d) => ({ stepId: id, data: d }), () => null))).then((list) => {
+      if (active) setForms(list.filter((x): x is { stepId: string; data: StepForms } => x !== null));
+    });
+    return () => {
+      active = false;
+    };
+  }, [roomStep, lastEvaluated, refreshKey, formsKey]);
+
+  // 新出現的表單：捲到那張卡片（第一次進聊天室就有的不捲，讓學生先看關卡說明）
+  useEffect(() => {
+    const ids = forms.flatMap((f) => f.data.pending.map((p) => `${p.id}:${p.attempt_id ?? ""}`));
+    const fresh = ids.filter((id) => !seenForms.current.has(id));
+    const firstLoad = seenForms.current.size === 0 && !lastEvaluated;
+    ids.forEach((id) => seenForms.current.add(id));
+    if (fresh.length && !firstLoad) {
+      const el = document.getElementById(`form-${fresh[0].split(":")[0]}`);
+      setTimeout(() => el?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    }
+  }, [forms, lastEvaluated]);
+
   if (error) return <div style={box}><p style={{ margin: 0, fontSize: "13px", color: A.bad }}>{error}</p></div>;
   if (!data) return <div style={box}><p style={{ margin: 0, fontSize: "13px", color: A.muted }}>聊天室載入中…</p></div>;
   if (!data.room) return <div style={box}><p style={{ margin: 0, fontSize: "13px", color: A.muted }}>這個模組還沒有任何階段。</p></div>;
+
+  const stageTitle = new Map(data.stages.map((s) => [s.step_id, `${s.step_order}. ${s.step_title}`]));
+  const firstForm = forms.find((f) => f.stepId === data.room!.step_id)?.data.pending[0];
+  const formCards = forms.flatMap((f) =>
+    f.data.pending.map((form) => (
+      <FormCard
+        key={`${form.id}:${form.attempt_id ?? ""}`}
+        form={form}
+        stepId={f.stepId}
+        stageLabel={f.stepId !== data.room!.step_id ? stageTitle.get(f.stepId) : undefined}
+        onDone={() => {
+          setFormsKey((k) => k + 1);
+          onFinished();
+          // 填了才算完成的表單：填完讓後端決定是不是進到下一階段
+          if (form.gate === "completion" && f.stepId === data.room!.step_id) setAdvanceFrom((prev) => ({ stepId: f.stepId, n: (prev?.n ?? 0) + 1 }));
+        }}
+      />
+    ))
+  );
 
   const passedRequired = data.stages.filter((s) => s.is_required && s.passed).length;
   const required = data.stages.filter((s) => s.is_required).length;
@@ -126,7 +179,20 @@ export default function ModuleChatRoom({
         {data.completed
           ? "✓ 這個模組的必修階段都通過了"
           : `必修階段 ${passedRequired} / ${required} 通過`}
-        {data.stages.find((s) => s.step_id === data.room!.step_id)?.form_pending && "・這個階段還有表單要填，填完才算通過"}
+        {data.stages.find((s) => s.step_id === data.room!.step_id)?.form_pending && (
+          <>
+            ・這個階段還有表單要填，填完才算通過
+            {firstForm && (
+              <button
+                type="button"
+                onClick={() => document.getElementById(`form-${firstForm.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                style={{ marginLeft: "8px", padding: 0, border: "none", background: "none", color: A.primary, fontSize: "12px", fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}
+              >
+                去填寫
+              </button>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
@@ -138,6 +204,8 @@ export default function ModuleChatRoom({
       messages={data.messages}
       stages={data.stages}
       header={header}
+      afterItems={formCards.length ? formCards : undefined}
+      lockedSteps={forms.filter((f) => f.data.feedback_locked).map((f) => f.stepId)}
       sessionId={sessionId}
       disabledReason={disabledReason}
       footnote={footnote}
@@ -145,6 +213,10 @@ export default function ModuleChatRoom({
       onEvaluationEvent={onEvaluationEvent}
       onFinished={(evaluated) => {
         onFinished();
+        if (evaluated) {
+          setLastEvaluated(data.room!.step_id);
+          setFormsKey((k) => k + 1);
+        }
         if (evaluated) setAdvanceFrom((prev) => ({ stepId: data.room!.step_id, n: (prev?.n ?? 0) + 1 }));
       }}
     />

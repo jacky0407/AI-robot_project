@@ -93,6 +93,8 @@ export default function ChatRoom({
   messages: initialMessages,
   stages,
   header,
+  afterItems,
+  lockedSteps,
 }: {
   room: ChatRoomInfo;
   sessionId: string;
@@ -106,6 +108,10 @@ export default function ChatRoom({
   messages?: ChatMessage[];
   stages?: ChatStage[];
   header?: React.ReactNode;
+  // 接在對話最後面的內容（這個階段要填的表單，#111）
+  afterItems?: React.ReactNode;
+  // 有「填了才顯示完整回饋」的表單還沒填的階段：評分卡與評分摘要先只顯示總分（#111）
+  lockedSteps?: string[];
 }) {
   const [items, setItems] = useState<Item[]>(() => (initialMessages ?? room.messages ?? []).map((m) => ({ kind: "msg", message: m })));
   const [text, setText] = useState("");
@@ -226,6 +232,14 @@ export default function ChatRoom({
   // 目前階段還沒有任何訊息：在最後面畫出這個階段的開場
   const showCurrentIntro = Boolean(stages && currentStage && !items.some((it) => stepOf(it) === room.step_id));
 
+  // 鎖住的階段：最後一則評分摘要也先收起來
+  const lockedSummaryIds = new Set(
+    (lockedSteps ?? []).flatMap((sid) => {
+      const last = [...messages].reverse().find((m) => m.routed_by === "evaluate" && (m.step_id ?? room.step_id) === sid);
+      return last?.id ? [last.id] : [];
+    })
+  );
+
   const insertMention = (name: string) => setText((t) => `@${name} ${t.replace(/^[@＠]\S*\s*/, "")}`);
   const blocked = Boolean(disabledReason) || Boolean(busy);
   const everyone = [...room.bots.map((b) => b.name), ...(room.evaluator ? [room.evaluator.name] : [])];
@@ -249,7 +263,7 @@ export default function ChatRoom({
             <div key={`eval-${i}`} style={{ display: "contents" }}>
               {divider}
               <BotTurn name={it.botName} note="評分" tone="warning">
-                <RunResultCard run={it.run} streaming={it.streaming} />
+                <RunResultCard run={it.run} streaming={it.streaming} brief={lockedSteps?.includes(it.stepId)} />
               </BotTurn>
             </div>
           );
@@ -287,7 +301,7 @@ export default function ChatRoom({
                     ...(isHint ? { padding: "10px 14px", borderRadius: "6px", backgroundColor: A.primarySoft, borderLeft: `3px solid ${A.primary}` } : {}),
                   }}
                 >
-                  {m.content}
+                  {m.id && lockedSummaryIds.has(m.id) ? "完整的評分與回饋要填完下面的表單後才會顯示。" : m.content}
                 </div>
                 {m.sources && m.sources.length > 0 && <div style={{ fontSize: "12px", color: A.muted, marginTop: "6px" }}>參考教材：{m.sources.join("、")}</div>}
               </BotTurn>
@@ -296,6 +310,7 @@ export default function ChatRoom({
         );
       })}
       {showCurrentIntro && <StageDivider stage={currentStage} showIntro />}
+      {afterItems}
 
       {busy && (
         <div role="status" style={{ display: "flex", gap: "10px", alignItems: "center", marginLeft: "40px", fontSize: "13px", color: A.muted }}>

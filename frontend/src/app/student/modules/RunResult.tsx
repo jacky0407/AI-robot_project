@@ -164,8 +164,10 @@ export function HintCard({ hint }: { hint: Hint }) {
 }
 
 // 評分結果卡：串流中逐項長出來；streaming = 還在評分
-export function RunResultCard({ run, streaming }: { run: RunState; streaming?: boolean }) {
+// brief：這個階段有「填了才顯示完整回饋」的表單還沒填（#111）：只顯示總分與是否通過，填完再顯示逐項評分與回饋
+export function RunResultCard({ run, streaming, brief }: { run: RunState; streaming?: boolean; brief?: boolean }) {
   const passModeOnly = run.pass && run.pass.pass_mode !== "score";
+  const full = !brief;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
       {run.failure && (
@@ -207,14 +209,14 @@ export function RunResultCard({ run, streaming }: { run: RunState; streaming?: b
               {passModeOnly ? "分數僅供參考" : run.score.passed ? "已達通過門檻" : "尚未達標，請依回饋修改"}
             </span>
           </div>
-          {run.score.overall_feedback && (
+          {full && run.score.overall_feedback && (
             <p style={{ margin: "10px 0 0", fontSize: "14px", lineHeight: 1.7, color: A.ink, whiteSpace: "pre-wrap" }}>{run.score.overall_feedback}</p>
           )}
           {run.score.needs_teacher_review && <p style={{ margin: "8px 0 0", fontSize: "12px", color: A.warn }}>這次評分比較沒把握，老師會再複核。</p>}
         </div>
       )}
 
-      {run.feedback && (
+      {full && run.feedback && (
         <div style={{ fontSize: "14px", lineHeight: 1.7, color: A.ink, whiteSpace: "pre-wrap" }}>
           <span style={{ display: "block", fontSize: "12px", color: A.muted, marginBottom: "4px" }}>這個關卡不評分，以下是回饋</span>
           {run.feedback}
@@ -227,7 +229,11 @@ export function RunResultCard({ run, streaming }: { run: RunState; streaming?: b
         </p>
       )}
 
-      {run.dimensions.length > 0 && (
+      {!full && (run.score || run.feedback) && (
+        <p style={{ margin: 0, fontSize: "13px", color: A.primary }}>填完下面的表單，就會顯示完整的逐項評分與回饋。</p>
+      )}
+
+      {full && run.dimensions.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
           {run.dimensions.map((d) => (
             <div key={d.dimension} style={{ padding: "10px 12px", borderRadius: "6px", backgroundColor: A.page, border: `1px solid ${A.line}`, fontSize: "13px" }}>
@@ -248,7 +254,7 @@ export function RunResultCard({ run, streaming }: { run: RunState; streaming?: b
         </div>
       )}
 
-      {run.errors.length > 0 && (
+      {full && run.errors.length > 0 && (
         <div style={{ padding: "10px 12px", borderRadius: "6px", fontSize: "13px", color: A.ink, backgroundColor: A.warnSoft, borderLeft: `3px solid ${A.warn}` }}>
           <div style={{ fontWeight: 700, color: A.warn }}>需要留意的常見錯誤</div>
           {run.errors.map((err) => (
@@ -261,7 +267,7 @@ export function RunResultCard({ run, streaming }: { run: RunState; streaming?: b
         </div>
       )}
 
-      {run.hint && <HintCard hint={run.hint} />}
+      {full && run.hint && <HintCard hint={run.hint} />}
 
       {streaming && (
         <p style={{ margin: 0, fontSize: "13px", color: A.muted }}>
