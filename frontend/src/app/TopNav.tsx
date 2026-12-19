@@ -1,14 +1,15 @@
 "use client";
 
 // 學生端與教師端共用的頁首（方案 A；#64）
-//   左：系統名稱　中：頁籤（置中）　右：深淺色、選擇系統、登出（登出在最右）
+//   左：系統名稱　中：頁籤（置中）　右：回報問題（#91）、深淺色、選擇系統、登出（登出在最右）
 // 頁籤是直角方框、撐滿頁首高度；滑過時整塊變暗（深色模式變亮），目前頁面用主色字＋底線
 // 畫面變窄時頁籤排到第二列置中；還是放不下就讓頁籤那一列左右滑動，不會撐出整頁的橫向捲軸
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/utils/supabase/client";
+import ReportProblem from "./ReportProblem";
 import ThemeToggle from "./ThemeToggle";
 import { APP_NAME } from "./brand";
 import { A, BODY_FONT, TITLE_FONT } from "./theme";
@@ -106,6 +107,10 @@ export default function TopHeader({
         <TopTabs tabs={tabs} active={active} label={label} />
       </div>
       <div className="top-actions" style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        {/* 任何頁面都能回報問題（useSearchParams 要包在 Suspense 裡） */}
+        <Suspense fallback={null}>
+          <ReportProblem />
+        </Suspense>
         <ThemeToggle />
         {/* 回到 /portal 選擇其他系統（例如 XR 訪談訓練） */}
         <Link href="/portal" title="回到系統選擇頁" style={sideBtn}>

@@ -364,7 +364,7 @@ function AdminHome() {
                 </section>
 
                 <section style={panel}>
-                  <PanelHead title="問題回報" note="學生回報、還沒處理完的" />
+                  <PanelHead title="問題回報" note="學生回報、還沒處理完的（教授處理）" href={`/admin/reports?course=${encodeURIComponent(courseId)}`} linkText="處理" />
                   {!reports ? (
                     <Empty>問題回報功能還沒啟用（資料庫需要執行 migration 037）。</Empty>
                   ) : reports.count === 0 ? (
