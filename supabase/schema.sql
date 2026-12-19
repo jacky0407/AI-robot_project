@@ -798,6 +798,13 @@ CREATE POLICY "users can read own profile" ON public.profiles
     FOR SELECT TO authenticated
     USING (id = auth.uid());
 
+-- 登入 token 的 user_role（給 XR 系統用）：hook 以 supabase_auth_admin 身分讀 profiles（migration 035）。
+-- 函式 custom_access_token_hook() 定義在 supabase/migrations/035_role_claim.sql，跑完還要到後台啟用。
+DROP POLICY IF EXISTS "auth admin can read profiles for token hook" ON public.profiles;
+CREATE POLICY "auth admin can read profiles for token hook" ON public.profiles
+    FOR SELECT TO supabase_auth_admin
+    USING (true);
+
 -- ── course_modules：教師看全部；學生看自己課程的指派 ─────────────────────────
 DROP POLICY IF EXISTS "read course assignments" ON public.course_modules;
 CREATE POLICY "read course assignments" ON public.course_modules
