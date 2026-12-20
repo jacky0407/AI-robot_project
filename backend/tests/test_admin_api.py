@@ -190,7 +190,9 @@ class TestOverview:
         ]
         module = overview(make_db(attempts)).json()["data"]["modules"][0]
         summary = module["steps"][0]["summary"]
-        assert summary == {"started": 2, "passed": 1, "needs_review": 0, "avg_score": 75.0, "avg_latest_ai_score": 75.0}
+        # 兩筆都有 AI 初評、還沒有老師判定 → 都在「待複核」分頁裡，監控也要算進去
+        assert summary == {"started": 2, "passed": 1, "needs_review": 2, "needs_review_attempts": 2,
+                           "avg_score": 75.0, "avg_latest_ai_score": 75.0}
         assert module["steps"][1]["summary"]["avg_latest_ai_score"] is None
 
     def test_module_filter_must_be_assigned_to_course(self):
@@ -239,6 +241,28 @@ class TestOverview:
         res = overview(db)
         assert res.status_code == 200
         assert [s["step_id"] for s in res.json()["data"]["modules"][0]["steps"]] == [S1]
+
+    def test_works_before_migration_019(self):
+        """沒有 pass_mode 欄位時退回舊查詢，總覽照常"""
+        db = make_db([attempt(AMY, S1, 1, score=50)])
+        original = db.table
+
+        def table(name):
+            q = original(name)
+            if name == "module_steps":
+                select = q.select
+
+                def guarded(cols="*", **kw):
+                    if "pass_mode" in cols:
+                        raise RuntimeError('column module_steps.pass_mode does not exist')
+                    return select(cols, **kw)
+                q.select = guarded
+            return q
+
+        db.table = table
+        res = overview(db)
+        assert res.status_code == 200
+        assert res.json()["data"]["modules"][0]["needs_review_count"] == 1
 
     def test_does_not_write_anything(self):
         db = make_db([attempt(AMY, S1, 1, score=50)])
@@ -346,3 +370,119 @@ class TestSummarizeCell:
     def test_step_summary_ignores_unscored(self):
         cells = [summarize_cell([], STEP_1), summarize_cell([attempt(AMY, S1, 1, score=70)], STEP_1)]
         assert summarize_step(STEP_1, cells)["avg_latest_ai_score"] == 70.0
+
+
+# ──────────────────────────────────────────
+# 監控的待複核筆數 = 「待複核」分頁的筆數（12/12 實測：監控 5 筆、分頁 10 筆）
+# ──────────────────────────────────────────
+
+class TestReviewCountMatchesReviewTab:
+
+    def test_unflagged_evaluated_attempt_is_counted_but_not_priority(self):
+        """有 AI 初評、沒有任何標記：在待複核分頁裡，監控也要算；只是不用優先看"""
+        cell = summarize_cell([attempt(AMY, S1, 1, score=50)], STEP_1)
+        assert cell["needs_review_count"] == 1
+        assert cell["priority_review_count"] == 0 and cell["review_reasons"] == []
+        assert cell["status"] == "in_progress"  # 舊欄位只看要優先看的
+
+    def test_flagged_and_unflagged_are_both_counted(self):
+        cell = summarize_cell([
+            attempt(AMY, S1, 1, score=50, at="2026-11-01"),
+            attempt(AMY, S1, 2, score=55, low_confidence=True, at="2026-11-02"),
+            attempt(AMY, S1, 3, tutor_action="give_hint", at="2026-11-03"),  # 只拿到提示，不算
+        ], STEP_1)
+        assert (cell["needs_review_count"], cell["priority_review_count"]) == (2, 1)
+        assert cell["review_reasons"] == ["low_confidence"]
+
+    def test_teacher_review_step_waiting_without_evaluation_is_counted(self):
+        """教師複核後通過的關卡：送出後沒有 AI 初評也在等老師（分頁原本就列，監控之前漏算）"""
+        step = {**STEP_1, "pass_mode": "teacher_review"}
+        a = attempt(AMY, S1, 1, status="submitted")
+        cell = summarize_cell([a], step)
+        assert (cell["needs_review_count"], cell["priority_review_count"]) == (1, 1)
+        assert review_reasons(a, step) == ["awaiting_teacher_pass"]
+
+    def test_overview_total_matches_pending_endpoint(self):
+        """同一份資料：監控模組的待複核筆數 = /api/review/pending?course_id= 的筆數"""
+        from api import review
+
+        steps = {S1: STEP_1, S2: STEP_2}
+        attempts = [
+            attempt(AMY, S1, 1, score=50, at="2026-11-01T10:00:00Z"),
+            attempt(AMY, S1, 2, score=90, status="passed", at="2026-11-02T10:00:00Z"),
+            attempt(AMY, S2, 1, score=65, low_confidence=True, at="2026-11-03T10:00:00Z"),
+            attempt(BEN, S1, 1, tutor_action="escalate", at="2026-11-04T10:00:00Z"),
+            attempt(BEN, S1, 2, tutor_action="give_hint", at="2026-11-05T10:00:00Z"),
+            attempt(BEN, S2, 1, score=80, status="passed", at="2026-11-06T10:00:00Z",
+                    review={"final_score": 80, "is_published": True, "decision": "accept_ai"}),
+        ]
+        names = {AMY: "王小美", BEN: "李小斌"}
+        for a in attempts:  # 待複核清單的查詢會帶出關卡與作答者
+            a["module_steps"] = steps[a["step_id"]]
+            a["profiles"] = {"full_name": names[a["user_id"]], "email": "", "role": "student"}
+        db = make_db(attempts)
+
+        module = overview(db).json()["data"]["modules"][0]
+        client = TestClient(main.app, raise_server_exceptions=False)
+        with patch.object(review, "get_supabase", return_value=db):
+            pending = client.get(f"/api/review/pending?course_id={COURSE}").json()["data"]
+
+        assert len(pending) == 4
+        assert module["needs_review_count"] == len(pending)
+        rows = {r["user_id"]: r for r in module["students"]}
+        assert rows[AMY]["needs_review_count"] == 3 and rows[BEN]["needs_review_count"] == 1
+
+
+# ──────────────────────────────────────────
+# 「已通過」旁邊的分數和通過的那次作答一致（12/12 實測：已通過、老師 0 分）
+# ──────────────────────────────────────────
+
+class TestPassedCellScore:
+
+    def test_later_teacher_zero_does_not_show_next_to_earlier_pass(self):
+        """第 1 次 AI 85 分通過，第 2 次老師給 0 分：這一步仍算通過，分數顯示通過那次的"""
+        cell = summarize_cell([
+            attempt(AMY, S1, 1, score=85, status="passed", at="2026-11-01"),
+            attempt(AMY, S1, 2, score=20, at="2026-11-02",
+                    review={"final_score": 0, "is_published": True, "reviewed_at": "2026-11-03"}),
+        ], STEP_1)
+        assert cell["progress"] == "passed"
+        assert (cell["score"], cell["score_source"]) == (85, "ai")
+
+    def test_earlier_teacher_zero_does_not_beat_later_ai_pass(self):
+        """第 1 次老師給 0 分，第 2 次 AI 90 分通過：之前會顯示「已通過・老師 0」"""
+        cell = summarize_cell([
+            attempt(AMY, S1, 1, score=30, at="2026-11-01",
+                    review={"final_score": 0, "is_published": True, "reviewed_at": "2026-11-01"}),
+            attempt(AMY, S1, 2, score=90, status="passed", at="2026-11-02"),
+        ], STEP_1)
+        assert cell["progress"] == "passed"
+        assert (cell["score"], cell["score_source"]) == (90, "ai")
+
+    def test_same_attempt_reviewed_twice_shows_the_passing_score(self):
+        """同一次作答老師判了兩次（80 再 0）：照通過規則仍算通過，顯示讓它通過的 80"""
+        a = attempt(AMY, S1, 1, score=60)
+        a["teacher_reviews"] = [
+            {"final_score": 0, "is_published": True, "reviewed_at": "2026-11-05"},
+            {"final_score": 80, "is_published": True, "reviewed_at": "2026-11-04"},
+        ]
+        cell = summarize_cell([a], STEP_1)
+        assert cell["progress"] == "passed"
+        assert (cell["score"], cell["score_source"]) == (80, "teacher")
+
+    def test_not_passed_shows_latest_teacher_score(self):
+        cell = summarize_cell([
+            attempt(AMY, S1, 1, score=90, status="passed", at="2026-11-01",
+                    review={"final_score": 0, "is_published": True, "reviewed_at": "2026-11-02"}),
+        ], STEP_1)
+        assert cell["progress"] == "not_passed"
+        assert (cell["score"], cell["score_source"]) == (0, "teacher")
+
+    def test_passed_without_score_does_not_borrow_a_failed_attempts_score(self):
+        """通過的那次沒有分數（例如送出即通過）：顯示未評分，不拿沒過的那次的分數"""
+        cell = summarize_cell([
+            attempt(AMY, S1, 1, score=40, at="2026-11-01"),
+            attempt(AMY, S1, 2, status="passed", tutor_action="give_hint", at="2026-11-02"),
+        ], STEP_1)
+        assert cell["progress"] == "passed"
+        assert (cell["score"], cell["score_source"]) == (None, None)

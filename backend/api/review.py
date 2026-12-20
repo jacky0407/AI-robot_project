@@ -26,6 +26,8 @@ from core.audit import record
 from core.auth import STAFF_ROLES, CurrentUser, require_staff
 from core.learner_profile import refresh_learner_profile
 from core.pass_mode import effective_pass_mode, has_rubric, status_after_review
+from core.review_queue import awaiting_teacher_pass, awaits_review
+from core.review_queue import review_reasons as pending_reasons
 from core.step_forward import extract_and_save, parse_fields, set_teacher_fields
 from core.step_unlock import DEFAULT_PASS_SCORE
 from database.client import get_supabase
@@ -123,32 +125,21 @@ async def get_pending_reviews(
         profile = attempt.get("profiles") or {}
         is_staff = profile.get("role") in STAFF_ROLES
         evaluations = _as_list(attempt.get("ai_evaluations"))
-        reviews = _as_list(attempt.get("teacher_reviews"))
-
-        escalated = attempt.get("tutor_action") == "escalate"
 
         step = apply_locked_version(db, attempt.get("module_steps") or {}, cache=lock_cache)
         tool = step.get("ai_tools") or {}
         pass_mode = effective_pass_mode(step, has_rubric(tool.get("rubric_criteria")))
         # 「教師複核後通過」的關卡：送出後停在 submitted 等老師，不一定有 AI 初評（#65）
-        awaiting_teacher = pass_mode == "teacher_review" and attempt.get("status") == "submitted"
+        awaiting_teacher = awaiting_teacher_pass(attempt, pass_mode)
 
-        # 待複核 = 尚無教師判定，且（有 AI 初評、被建議找老師，或關卡要老師複核才通過）
-        if reviews or not (evaluations or escalated or awaiting_teacher):
+        # 待複核的規則和學習監控共用（core/review_queue.py），兩邊的筆數才對得上
+        if not awaits_review(attempt, pass_mode):
             continue
         if is_staff and not awaiting_teacher:
             continue
         evaluation = evaluations[0] if evaluations else {}
 
-        review_reasons = []
-        if escalated:
-            review_reasons.append("escalated")
-        if evaluation.get("needs_teacher_review"):
-            review_reasons.append("low_confidence")
-        if step.get("require_teacher_review"):
-            review_reasons.append("step_requires_review")
-        if awaiting_teacher:
-            review_reasons.append("awaiting_teacher_pass")
+        review_reasons = pending_reasons(attempt, step, pass_mode)
 
         if tool_id and step.get("tool_id") != tool_id:
             continue
